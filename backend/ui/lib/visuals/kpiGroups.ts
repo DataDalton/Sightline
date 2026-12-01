@@ -58,3 +58,41 @@ export function resolveKpiGroups(
 
 	return resolved;
 }
+
+// The groups again after measures were added to the list, so each new measure
+// joins the band of the measure just before it rather than falling into an
+// unlabelled band of its own at the end. A new measure at the very start joins
+// the first band. Bands left empty are dropped, since a band that takes nothing
+// would take the next band's first measure.
+export function regroupKpis(
+	before: string[],
+	after: string[],
+	groups: KpiGroup[] | undefined,
+): KpiGroup[] | undefined {
+	if (!groups || groups.length === 0) return groups;
+	const resolved = resolveKpiGroups(before, groups);
+	const covered = Math.min(
+		before.length,
+		groups.reduce(
+			(sum, g) => sum + Math.max(1, Math.floor(g.count || 1)),
+			0,
+		),
+	);
+	// The unlabelled band past the declared groups, which stays implied.
+	const declared =
+		covered < before.length ? resolved.length - 1 : resolved.length;
+	const bandOf = new Map<string, number>();
+	resolved.forEach((band, index) => {
+		for (const measure of band.measures) bandOf.set(measure, index);
+	});
+	const counts = new Array<number>(resolved.length).fill(0);
+	let current = 0;
+	for (const measure of after) {
+		current = bandOf.get(measure) ?? current;
+		if (current < counts.length) counts[current] += 1;
+	}
+	return groups
+		.slice(0, declared)
+		.map((group, index) => ({ ...group, count: counts[index] }))
+		.filter((group) => group.count > 0);
+}

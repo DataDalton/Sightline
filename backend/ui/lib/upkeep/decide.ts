@@ -1,5 +1,10 @@
 import { visualByType, isFilterVisual } from "../visuals/catalog";
 import { gridColumns } from "../visuals/layout";
+import {
+	regroupKpis,
+	resolveKpiGroups,
+	type KpiGroup,
+} from "../visuals/kpiGroups";
 
 // Turning what the model proposed into edits that are known to be valid.
 //
@@ -190,6 +195,18 @@ export function nameList(names: string[], shown = 3): string {
 	return `${names.slice(0, shown).join(", ")} and ${names.length - shown} more`;
 }
 
+// The named bands a row of tiles is split into, for a plan to see which band a
+// new tile belongs in. Nothing for any other visual.
+export function tileGroupsOf(visual: VisualShape): {
+	tileGroups?: { label: string | null; measures: string[] }[];
+} {
+	const groups = (
+		visual.config.options as { groups?: KpiGroup[] } | undefined
+	)?.groups;
+	if (!Array.isArray(groups) || groups.length === 0) return {};
+	return { tileGroups: resolveKpiGroups(visual.measures, groups) };
+}
+
 export interface NewFieldShape {
 	name: string;
 	kind: "dimension" | "measure";
@@ -317,6 +334,9 @@ export function newFieldsEdits(
 				added: [],
 			};
 			const encoding = visualByType[visual.visualType]?.encoding;
+			// A field already on the visual the new ones go straight after,
+			// so related fields sit together. Without it they go at the end.
+			const anchor = typeof edit.after === "string" ? edit.after : null;
 			for (const name of wanted) {
 				const kind = kindOf.get(name)!;
 				const list =
@@ -332,7 +352,19 @@ export function newFieldsEdits(
 					);
 					continue;
 				}
-				list.push(name);
+				// After the anchor and any field already placed after it in
+				// this plan, which keeps the plan's order.
+				const at = anchor === null ? -1 : list.indexOf(anchor);
+				if (at < 0) list.push(name);
+				else {
+					let next = at + 1;
+					while (
+						next < list.length &&
+						held.added.includes(list[next])
+					)
+						next += 1;
+					list.splice(next, 0, name);
+				}
 				held.added.push(name);
 			}
 			growing.set(visual.visualId, held);
@@ -402,10 +434,32 @@ export function newFieldsEdits(
 	for (const { found, dimensions, measures, added } of growing.values()) {
 		if (added.length === 0) continue;
 		const { report, visual } = found;
+		// A row of tiles split into named bands keeps its bands, with each
+		// new tile in the band of the tile before it.
+		const options = visual.config.options as
+			| { groups?: KpiGroup[] }
+			| undefined;
+		const groups = options?.groups;
 		push(report.reportId, {
 			type: "updateVisual",
 			visualId: visual.visualId,
-			config: { ...visual.config, dimensions, measures },
+			config: {
+				...visual.config,
+				dimensions,
+				measures,
+				...(Array.isArray(groups) && groups.length > 0
+					? {
+							options: {
+								...options,
+								groups: regroupKpis(
+									visual.measures,
+									measures,
+									groups,
+								),
+							},
+						}
+					: {}),
+			},
 		});
 		did(
 			report.reportId,

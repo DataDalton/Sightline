@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolveKpiGroups } from "./kpiGroups";
+import { regroupKpis, resolveKpiGroups } from "./kpiGroups";
 
 // The rule worth pinning: every measure an author encoded ends up somewhere.
 // A band definition and a measure list are edited separately and drift apart,
@@ -97,4 +97,36 @@ test("no measures is nothing to lay out", () => {
 		[],
 	);
 	assert.deepEqual(resolveKpiGroups([], undefined), []);
+});
+
+test("an added measure joins the band of the measure before it", () => {
+	const groups = [
+		{ label: "Total", count: 1 },
+		{ label: "By kind", count: 3 },
+	];
+	assert.deepEqual(
+		regroupKpis(four, ["a", "x", "y", "b", "c", "d"], groups),
+		[
+			{ label: "Total", count: 3 },
+			{ label: "By kind", count: 3 },
+		],
+	);
+	// At the end it joins the last band rather than a band of its own.
+	assert.deepEqual(regroupKpis(four, [...four, "x"], groups), [
+		{ label: "Total", count: 1 },
+		{ label: "By kind", count: 4 },
+	]);
+	// At the start it joins the first band.
+	assert.deepEqual(regroupKpis(four, ["x", ...four], groups), [
+		{ label: "Total", count: 2 },
+		{ label: "By kind", count: 3 },
+	]);
+});
+
+test("measures past the declared bands stay in the unlabelled band", () => {
+	const groups = [{ label: "Total", count: 1 }];
+	assert.deepEqual(regroupKpis(four, [...four, "x"], groups), [
+		{ label: "Total", count: 1 },
+	]);
+	assert.equal(regroupKpis(four, [...four, "x"], undefined), undefined);
 });

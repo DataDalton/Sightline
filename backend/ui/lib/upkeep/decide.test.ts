@@ -297,3 +297,74 @@ test("a list of names reads as a person would say it", () => {
 	assert.equal(nameList(["A", "B", "C"]), "A, B and C");
 	assert.equal(nameList(["A", "B", "C", "D", "E"]), "A, B, C and 2 more");
 });
+
+test("new tiles go after the field named and into its band", () => {
+	const tiles: ReportShape = {
+		reportId: "r2",
+		slug: "tiles",
+		title: "Tiles",
+		description: null,
+		protected: false,
+		pages: [
+			{
+				pageId: "p2",
+				title: "Main",
+				protected: false,
+				visuals: [
+					{
+						visualId: "k1",
+						visualType: "kpiRow",
+						title: "Headline",
+						sourceKey: "orders",
+						dimensions: [],
+						measures: ["Revenue", "Orders", "Units"],
+						config: {
+							measures: ["Revenue", "Orders", "Units"],
+							options: {
+								groups: [
+									{ label: "Total", count: 1 },
+									{ label: "Split", count: 2 },
+								],
+							},
+						},
+						layout: { x: 0, y: 0, w: 12, h: 3 },
+						isActive: true,
+					},
+				],
+			},
+		],
+	};
+	const { byReport } = newFieldsEdits(
+		{
+			edits: [
+				{
+					do: "addToVisual",
+					visualId: "k1",
+					fields: ["online", "store"],
+					after: "Revenue",
+				},
+			],
+		},
+		[
+			{ name: "online", kind: "measure" },
+			{ name: "store", kind: "measure" },
+		],
+		{ ...source, measures: [...source.measures, "online", "store"] },
+		[tiles],
+		() => "x",
+	);
+	const update = (byReport.get("r2") ?? [])[0] as unknown as {
+		config: { measures: string[]; options: { groups: unknown } };
+	};
+	assert.deepEqual(update.config.measures, [
+		"Revenue",
+		"online",
+		"store",
+		"Orders",
+		"Units",
+	]);
+	assert.deepEqual(update.config.options.groups, [
+		{ label: "Total", count: 3 },
+		{ label: "Split", count: 2 },
+	]);
+});
