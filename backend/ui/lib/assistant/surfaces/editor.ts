@@ -6,6 +6,10 @@ import {
 } from "../../visuals/catalog";
 import { gridColumns } from "../../visuals/layout";
 import {
+	isSeparateFilterControl,
+	smartFilterFor,
+} from "../../visuals/smartFilterDefaults";
+import {
 	describeProblems,
 	hasError,
 	validateVisual,
@@ -152,7 +156,9 @@ function describeOption(option: VisualOption): string | null {
 
 function visualMenu(): string {
 	return visualCatalog
-		.filter((v) => !excluded.has(v.type))
+		.filter(
+			(v) => !excluded.has(v.type) && !isSeparateFilterControl(v.type),
+		)
 		.map((v) => {
 			const options = (v.options ?? [])
 				.map(describeOption)
@@ -400,6 +406,55 @@ export function buildVisual(
 	};
 }
 
+// Refuses a filter control other than the smart filter, and a second smart
+// filter on one dataset, pointing the model at the page's smart filter.
+function refuseSeparateFilter(
+	item: Record<string, unknown>,
+	working: EditorVisual[],
+): void {
+	const type = text(item.visualType, 60);
+	const smart = working.find((v) => v.visualType === "smartFilter");
+	if (isSeparateFilterControl(type)) {
+		throw new SurfaceRefused(
+			smart
+				? `Readers already filter every field from the smart filter ${smart.visualId}. Set its defaultQuery with update_visual to open the page narrowed.`
+				: "Add one smartFilter instead. It lets readers filter on every field, and its defaultQuery opens the page narrowed.",
+		);
+	}
+	if (type === "smartFilter" && smart) {
+		const sourceKey = text(item.sourceKey, 200);
+		if (!sourceKey || sourceKey === smart.sourceKey) {
+			throw new SurfaceRefused(
+				`The page already has the smart filter ${smart.visualId}. Change it with update_visual.`,
+			);
+		}
+	}
+}
+
+// The smart filter a page started by the assistant opens with, across the
+// dataset its visuals read. None when the page reads no data or already has
+// one.
+function smartFilterForPage(
+	working: EditorVisual[],
+	fallbackSource: string | null,
+	available: SemanticSource[],
+): EditorVisual | null {
+	if (working.some((v) => v.visualType === "smartFilter")) return null;
+	const sourceKey =
+		working.find((v) => v.sourceKey)?.sourceKey ?? fallbackSource;
+	const source = available.find((s) => s.sourceKey === sourceKey);
+	if (!source) return null;
+	const { visualType, title, dimensions, measures } = smartFilterFor(
+		source.measures,
+	);
+	return buildVisual(
+		{ visualType, title, sourceKey, dimensions, measures },
+		null,
+		fallbackSource,
+		available,
+	);
+}
+
 export function editorSurface(
 	state: unknown,
 	available: SemanticSource[],
@@ -439,7 +494,7 @@ export function editorSurface(
 			"- Read each dataset with describe_source before using its fields, and use names exactly as listed. Choose the measure whose definition fits.",
 			`- The page is a grid ${gridColumns} columns wide. Put a row of headline figures (kpiRow, full width) at the top, then charts side by side, often two to a row at w 6, then detail tables full width at the bottom. Leave layout out when the default place is fine.`,
 			"- A trend over time is a lineChart or areaChart by a date dimension. A ranking is a horizontalBarChart with the options topN and topBy, which keep the largest few by that measure. A share of a whole is a donutChart with few slices.",
-			"- Filters that apply to the whole page are controls such as dateRangeFilter and dropdownFilter. They sit on the filter strip.",
+			"- A page has one smartFilter, which already lets readers filter on every field of its dataset, so never add another filter control or a filter per field. To open the page narrowed, set the smart filter's defaultQuery option with update_visual, such as year:newest status=Open. A page without one gets one when asked for filtering, and a new page gets one on its own.",
 			"- Give every visual a short title that says what it shows.",
 			page.dirty
 				? "- The page open has unsaved changes, so new_page is refused until they publish or discard them."
@@ -517,6 +572,7 @@ export function editorSurface(
 							return;
 						}
 						if (kind === "add_visual") {
+							refuseSeparateFilter(item, working);
 							const visual = buildVisual(
 								item,
 								null,
@@ -550,6 +606,13 @@ export function editorSurface(
 								ops.push({ op: "remove", visualId: id });
 								done.push(`removed ${id}`);
 								return;
+							}
+							if (
+								text(item.visualType, 60) &&
+								text(item.visualType, 60) !==
+									existing.visualType
+							) {
+								refuseSeparateFilter(item, working);
 							}
 							const visual = buildVisual(
 								item,
@@ -589,7 +652,21 @@ export function editorSurface(
 					}
 				});
 
-				if (ops[0]?.op === "newPage") startedPage = true;
+				if (ops[0]?.op === "newPage") {
+					startedPage = true;
+					const smart = smartFilterForPage(
+						working,
+						page.pageSourceKey,
+						available,
+					);
+					if (smart) {
+						working.push(smart);
+						ops.push({ op: "add", visual: smart });
+						done.push(
+							`added a smart filter across the page's dataset as ${smart.visualId}`,
+						);
+					}
+				}
 				visuals = working;
 				return {
 					ok: true,

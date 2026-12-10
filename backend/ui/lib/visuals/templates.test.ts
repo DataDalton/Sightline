@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { visualByType } from "./catalog";
 import { checkEncoding } from "./catalog";
+import { isSeparateFilterControl } from "./smartFilterDefaults";
 import {
 	buildPage,
 	pageTemplates,
@@ -196,7 +197,7 @@ test("the rows a filter held are closed, since filters draw above the page", () 
 		date: "Order Date",
 		measure: "Net Sales",
 	});
-	const onGrid = page.visuals.filter((v) => v.visualType !== "dateRangeFilter");
+	const onGrid = page.visuals.filter((v) => v.visualType !== "smartFilter");
 	assert.equal(Math.min(...onGrid.map((v) => v.layout.y)), 0);
 });
 
@@ -223,17 +224,16 @@ test("filling an optional slot adds it to the visuals that use it", () => {
 	assert.deepEqual(line.dimensions, ["Order Date", "Division"]);
 });
 
-test("a visual left with nothing to read is dropped", () => {
-	// The detail template puts a dropdown on its optional filter slot. With
-	// nothing chosen, the dropdown has no field and is not placed.
+test("a setting naming an unfilled slot is left off", () => {
+	// The detail template pins its optional filter slot on the smart filter.
+	// With nothing chosen, the smart filter is kept with no pin.
 	const page = buildPage(templateByKey.detail, {
 		primary: "Division",
 		measure: "Net Sales",
 	});
-	assert.equal(
-		page.visuals.some((v) => v.visualType === "dropdownFilter"),
-		false,
-	);
+	const smart = page.visuals.find((v) => v.visualType === "smartFilter");
+	assert.ok(smart);
+	assert.equal("pin1" in smart.options, false);
 	assert.equal(
 		page.visuals.some((v) => v.visualType === "table"),
 		true,
@@ -284,4 +284,40 @@ test("only the templates a source can complete are offered", () => {
 
 	// Everything fits a source with dates and two dimensions.
 	assert.equal(templatesFor(source).length, pageTemplates.length);
+});
+
+test("every page built from a template filters through one smart filter", () => {
+	for (const template of pageTemplates) {
+		const filled: Record<string, string> = {};
+		for (const slot of template.slots) {
+			filled[slot.key] =
+				slot.scope === "measure" ? "Net Sales" : "Order Date";
+		}
+		const filters = buildPage(template, filled).visuals.filter(
+			(v) =>
+				v.visualType === "smartFilter" ||
+				isSeparateFilterControl(v.visualType),
+		);
+		assert.deepEqual(
+			filters.map((v) => v.visualType),
+			["smartFilter"],
+			template.key,
+		);
+	}
+});
+
+test("a slot inside an opening query is written as the field's query key", () => {
+	const template = pageTemplates.find((t) =>
+		t.visuals.some((v) =>
+			String(v.options?.defaultQuery ?? "").includes("{"),
+		),
+	)!;
+	const filled: Record<string, string> = {};
+	for (const slot of template.slots)
+		filled[slot.key] =
+			slot.scope === "measure" ? "Net Sales" : "Order Date";
+	const smart = buildPage(template, filled).visuals.find(
+		(v) => v.visualType === "smartFilter",
+	)!;
+	assert.equal(smart.options.defaultQuery, "orderDate:last12m");
 });

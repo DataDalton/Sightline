@@ -180,6 +180,36 @@ test("a new field is added where the plan says, keeping the rest of the visual",
 	assert.equal(skipped.length, 2);
 });
 
+test("a new field never adds or grows a filter", () => {
+	assert.ok(
+		!checkVisual(
+			{ visualType: "dropdownFilter", dimensions: ["Discount Band"] },
+			source,
+		).value,
+	);
+	const shaped = reports();
+	shaped[0].pages[0].visuals.push({
+		visualId: "f1",
+		visualType: "smartFilter",
+		title: "Smart filter",
+		sourceKey: "orders",
+		dimensions: [],
+		measures: [],
+		config: { dimensions: [], measures: [] },
+		layout: { x: 0, y: 0, w: 12, h: 1 },
+		isActive: true,
+	});
+	const { byReport } = newFieldEdits(
+		{ edits: [{ do: "addToVisual", visualId: "f1" }] },
+		"Discount Band",
+		"dimension",
+		source,
+		shaped,
+		() => "x",
+	);
+	assert.equal(byReport.size, 0);
+});
+
 test("a protected report is not changed by a new field", () => {
 	const { byReport, skipped } = newFieldEdits(
 		{ edits: [{ do: "addToVisual", visualId: "t1" }] },

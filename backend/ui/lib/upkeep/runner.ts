@@ -47,6 +47,7 @@ import {
 import { describeFields, firstLook, reportsOn, sourceShape } from "./look";
 import { askAsApplication, ModelUnavailable } from "./model";
 import { assistantActor, assistantIdentity } from "./actor";
+import { smartFilterFor } from "../visuals/smartFilterDefaults";
 import { tellAboutChanges, tellItemOwners } from "./tell";
 import { runFeedbackReview } from "../feedback/review";
 import { runWorkPass } from "../work/releases";
@@ -823,13 +824,14 @@ async function newFields(rows: ActionRow[]): Promise<GroupOutcome> {
 			await askAsApplication(
 				[
 					"New fields have been added to a dataset that shared reports are built on. Decide where they belong on those reports, if anywhere, treating them as one change.",
-					"Add fields to an existing table or matrix when they are useful columns there, put related fields into the same visual in one edit, add a field to a filter when it is a category people would narrow by, and add a new chart only when the summary shows it tells something the reports do not already show.",
+					"Add fields to an existing table or matrix when they are useful columns there, put related fields into the same visual in one edit, and add a new chart only when the summary shows it tells something the reports do not already show.",
 					"Prefer few, clearly useful changes over many. It is fine to change nothing.",
 					"Add to a row of tiles only a figure a reader would track and act on by itself. A count that splits another tile into its parts, or that mostly reflects how the data was recorded, belongs as a column in a table, not as another tile.",
 					"The summaries were read only for you to decide; never repeat a figure from them.",
 					"When adding to an existing visual, set after to the field already on it that the new fields belong beside, so related fields sit together, such as a new count next to the count it splits. A row of tiles split into named groups puts the new tiles in the group of that field. Leave after out to add them at the end.",
 					'Answer with only JSON: {"edits": [{"do": "addToVisual", "visualId": "...", "fields": ["...", "..."], "after": "..."} or {"do": "addVisual", "pageId": "...", "visualType": "...", "title": "...", "dimensions": [...], "measures": [...]}], "note": "one or two sentences for the people who read these reports, saying what you added and why, with no numbers, naming fields as a reader would"}.',
-					"Visual types you may use: barChart, horizontalBarChart, lineChart, areaChart, stackedBarChart, pieChart, donutChart, treemapChart, table, matrixTable, kpiRow, scatterChart, heatmapChart, dropdownFilter.",
+					"Never add a filter. Every page has one smart filter that already lets readers filter on every field, new ones included.",
+					"Visual types you may use: barChart, horizontalBarChart, lineChart, areaChart, stackedBarChart, pieChart, donutChart, treemapChart, table, matrixTable, kpiRow, scatterChart, heatmapChart.",
 				].join(" "),
 				{
 					newFields: present.map(({ field }) => ({
@@ -1133,7 +1135,8 @@ async function newSource(
 					"Lead with the few figures that matter, then how they move over time, then what drives them, then the detail. Two to four pages, each with a clear purpose.",
 					"The summaries were read only for you to decide; never repeat a figure from them in any title or description.",
 					'Answer with only JSON: {"title": "...", "description": "one sentence saying what the report is for", "pages": [{"title": "...", "visuals": [{"visualType": "...", "title": "...", "dimensions": [...], "measures": [...]}]}]}.',
-					"Field names must be copied exactly. Visual types you may use: kpiRow, lineChart, areaChart, barChart, horizontalBarChart, stackedBarChart, comboChart, pieChart, donutChart, treemapChart, scatterChart, heatmapChart, table, matrixTable, dropdownFilter.",
+					"Field names must be copied exactly. Visual types you may use: kpiRow, lineChart, areaChart, barChart, horizontalBarChart, stackedBarChart, comboChart, pieChart, donutChart, treemapChart, scatterChart, heatmapChart, table, matrixTable.",
+					"Leave filters out. Each page gets one smart filter that lets readers filter on every field.",
 				].join(" "),
 				{
 					dataset: {
@@ -1165,20 +1168,27 @@ async function newSource(
 	}
 	const categoryId = await categoryFor(action.sourceKey);
 	const [first, ...rest] = report.pages;
+	// Every page opens with one smart filter across the dataset. It draws in
+	// the strip above the grid, so its box does not move the charts.
+	const smart = smartFilterFor(source.measures);
+	const smartLayout = { x: 0, y: 0, w: 12, h: 1 };
 	const created = await createReport(assistantIdentity(), {
 		title: report.title,
 		description: withoutFigures(report.description) || null,
 		categoryId,
 		sourceKey: action.sourceKey,
 		pageTitle: first.title,
-		visuals: layoutPage(first.visuals).map(({ visual, layout }) => ({
-			visualType: visual.visualType,
-			title: visual.title,
-			dimensions: visual.dimensions,
-			measures: visual.measures,
-			options: {},
-			layout,
-		})),
+		visuals: [
+			{ ...smart, options: {}, layout: smartLayout },
+			...layoutPage(first.visuals).map(({ visual, layout }) => ({
+				visualType: visual.visualType,
+				title: visual.title,
+				dimensions: visual.dimensions,
+				measures: visual.measures,
+				options: {},
+				layout,
+			})),
+		],
 	});
 	const operations: EditOperation[] = [];
 	rest.forEach((page, index) => {
@@ -1189,6 +1199,16 @@ async function newSource(
 			title: page.title,
 			slug: `page-${index + 2}`,
 			sourceKey: action.sourceKey,
+		});
+		operations.push({
+			type: "addVisual",
+			visualId: randomUUID(),
+			pageId,
+			visualType: smart.visualType,
+			title: smart.title,
+			sourceKey: action.sourceKey,
+			config: { dimensions: smart.dimensions, measures: smart.measures },
+			layout: smartLayout,
 		});
 		for (const { visual, layout } of layoutPage(page.visuals)) {
 			operations.push({

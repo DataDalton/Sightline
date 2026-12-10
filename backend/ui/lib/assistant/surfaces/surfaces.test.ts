@@ -411,6 +411,67 @@ test("a visual added in one call can be changed in the next", () => {
 	assert.equal(removed.ok, false);
 });
 
+test("filter controls are refused in favour of the page's smart filter", () => {
+	const surface = editorSurface(pageState, available);
+	const dropdown = surface.run("edit_page", {
+		operations: [
+			{
+				op: "add_visual",
+				visualType: "dropdownFilter",
+				dimensions: ["Region"],
+			},
+		],
+	});
+	assert.equal(dropdown.ok, false);
+	assert.match(dropdown.result, /smartFilter/);
+
+	const smart = surface.run("edit_page", {
+		operations: [{ op: "add_visual", visualType: "smartFilter" }],
+	});
+	assert.equal(smart.ok, true, smart.result);
+	const id = (smart.draft as EditorOp[])[0];
+	const smartId = id.op === "add" ? id.visual.visualId : "";
+
+	const second = surface.run("edit_page", {
+		operations: [{ op: "add_visual", visualType: "smartFilter" }],
+	});
+	assert.equal(second.ok, false);
+	assert.match(second.result, new RegExp(smartId));
+
+	const turned = surface.run("edit_page", {
+		operations: [
+			{
+				op: "update_visual",
+				visualId: "v1",
+				visualType: "dropdownFilter",
+			},
+		],
+	});
+	assert.equal(turned.ok, false);
+	assert.match(turned.result, new RegExp(smartId));
+});
+
+test("a page the assistant starts opens with one smart filter", () => {
+	const surface = editorSurface(pageState, available);
+	const out = surface.run("edit_page", {
+		operations: [
+			{ op: "new_page", title: "Regions" },
+			{
+				op: "add_visual",
+				visualType: "table",
+				dimensions: ["Region"],
+				measures: ["Revenue"],
+			},
+		],
+	});
+	assert.equal(out.ok, true, out.result);
+	const smart = (out.draft as EditorOp[]).filter(
+		(op) => op.op === "add" && op.visual.visualType === "smartFilter",
+	);
+	assert.equal(smart.length, 1);
+	if (smart[0].op === "add") assert.equal(smart[0].visual.sourceKey, "sales");
+});
+
 test("a new page comes first and waits for unsaved changes", () => {
 	const surface = editorSurface(pageState, available);
 	const late = surface.run("edit_page", {

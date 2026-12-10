@@ -1,5 +1,6 @@
 import { isPageControl, visualByType } from "./catalog";
 import { compactRows } from "./layout";
+import { fieldKey } from "../query/smartQuery";
 
 // Arrangements a page can start from.
 //
@@ -86,9 +87,8 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "dateRangeFilter",
-				dimensions: ["{date}"],
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				type: "smartFilter",
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "kpiRow",
@@ -133,9 +133,9 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "dropdownFilter",
-				dimensions: ["{by}"],
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				type: "smartFilter",
+				options: { pin1: "{by}" },
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "kpiRow",
@@ -228,7 +228,7 @@ export const pageTemplates: PageTemplate[] = [
 				label: "Filter on",
 				scope: "dimension",
 				required: false,
-				help: "Optional. Adds a dropdown above the table.",
+				help: "Optional. Pinned as a button on the smart filter above the table.",
 			},
 			{
 				key: "measure",
@@ -239,9 +239,9 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "dropdownFilter",
-				dimensions: ["{filter}"],
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				type: "smartFilter",
+				options: { pin1: "{filter}" },
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "table",
@@ -287,9 +287,8 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "dateRangeFilter",
-				dimensions: ["{date}"],
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				type: "smartFilter",
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "kpiRow",
@@ -393,10 +392,9 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "dateRangeFilter",
-				dimensions: ["{date}"],
-				options: { defaultPreset: "12m" },
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				type: "smartFilter",
+				options: { defaultQuery: "{date}:last12m" },
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "kpiRow",
@@ -761,10 +759,10 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "searchFilter",
+				type: "smartFilter",
 				dimensions: ["{identifier}"],
 				options: { placeholder: "Search" },
-				layout: { x: 0, y: 0, w: 4, h: 1 },
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "entityHeader",
@@ -867,6 +865,8 @@ export function suggestedSlots(
 }
 
 const slotPattern = /^\{(.+)\}$/;
+const slotInText = /\{[^{}]+\}/;
+const slotsInText = /\{([^{}]+)\}/g;
 
 function resolveNames(
 	names: string[] | undefined,
@@ -940,9 +940,11 @@ export function buildPage(
 		].some((key) => requiredKeys.has(key));
 		if (lostRequired) continue;
 
-		// A visual with nothing left to read is not worth placing. A filter
-		// widget reads nothing by design, so it is judged on its own fields.
+		// A visual with nothing left to read is not worth placing. The smart
+		// filter is the exception, since it offers every field of the dataset
+		// without naming any.
 		if (
+			visual.type !== "smartFilter" &&
 			dimensions.resolved.length === 0 &&
 			measures.resolved.length === 0
 		) {
@@ -951,6 +953,9 @@ export function buildPage(
 
 		// Option values can name a slot too, so a cross-tab pivots on the
 		// column the author chose rather than on a name written here.
+		// A slot inside a longer value, such as a smart filter's opening
+		// query, is written as the field's query key. The value is dropped
+		// when any slot in it is unfilled.
 		const options: Record<string, unknown> = {};
 		for (const [key, value] of Object.entries(visual.options ?? {})) {
 			if (typeof value === "string") {
@@ -958,6 +963,19 @@ export function buildPage(
 				if (match) {
 					const resolved = filled[match[1]];
 					if (resolved) options[key] = resolved;
+					continue;
+				}
+				if (slotInText.test(value)) {
+					let complete = true;
+					const written = value.replace(
+						slotsInText,
+						(_, slot: string) => {
+							const resolved = filled[slot];
+							if (!resolved) complete = false;
+							return resolved ? fieldKey(resolved) : "";
+						},
+					);
+					if (complete) options[key] = written;
 					continue;
 				}
 			}
@@ -971,6 +989,19 @@ export function buildPage(
 			measures: measures.resolved,
 			options,
 			layout: visual.layout,
+		});
+	}
+
+	// Every page filters through one smart filter, which offers every field
+	// of the dataset, so a template without one still gets it.
+	if (!visuals.some((visual) => visual.visualType === "smartFilter")) {
+		visuals.unshift({
+			visualType: "smartFilter",
+			title: null,
+			dimensions: [],
+			measures: [],
+			options: {},
+			layout: { x: 0, y: 0, w: 12, h: 1 },
 		});
 	}
 

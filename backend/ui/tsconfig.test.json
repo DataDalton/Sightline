@@ -21,6 +21,8 @@
 		"lib/query/smartQuery.test.ts",
 		"lib/visuals/smartFilterMerge.ts",
 		"lib/visuals/smartFilterMerge.test.ts",
+		"lib/visuals/smartFilterDefaults.ts",
+		"lib/visuals/smartFilterDefaults.test.ts",
 		"lib/guide/markdown.ts",
 		"lib/guide/mentions.ts",
 		"lib/guide/diff.ts",

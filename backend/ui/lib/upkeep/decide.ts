@@ -1,4 +1,5 @@
 import { visualByType, isFilterVisual } from "../visuals/catalog";
+import { isSeparateFilterControl } from "../visuals/smartFilterDefaults";
 import { gridColumns } from "../visuals/layout";
 import {
 	regroupKpis,
@@ -109,12 +110,13 @@ function text(value: unknown, limit: number): string {
 	return typeof value === "string" ? value.trim().slice(0, limit) : "";
 }
 
-// Visual types the assistant may place. Controls that act on the whole page and
-// panels of text are left to people.
+// Visual types the assistant may place. Filters are not among them, since a
+// page's one smart filter already offers every field, and panels of text are
+// left to people.
 export function placeableType(type: string): boolean {
 	const definition = visualByType[type];
 	if (!definition) return false;
-	if (isFilterVisual(type)) return type === "dropdownFilter";
+	if (isFilterVisual(type)) return false;
 	return !["text", "layout"].includes(definition.category);
 }
 
@@ -311,6 +313,14 @@ export function newFieldsEdits(
 				continue;
 			}
 			const { report, page, visual } = found;
+			// The smart filter offers a new field without being told, and a
+			// separate control per field is what it replaced.
+			if (
+				visual.visualType === "smartFilter" ||
+				isSeparateFilterControl(visual.visualType)
+			) {
+				continue;
+			}
 			if (report.protected || page.protected) {
 				skipped.push(`${report.title} is protected`);
 				continue;
