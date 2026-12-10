@@ -50,6 +50,7 @@ import { createPortal } from "react-dom";
 import { VisualPicker } from "./VisualPicker";
 import type { PageConfig } from "./ReportEditor";
 import { isTemporalField, type SourceMeta } from "../visuals/types";
+import { canMergeIntoSmartFilter } from "../../lib/visuals/smartFilterMerge";
 import type { EditableVisual } from "./types";
 import styles from "./Editor.module.css";
 
@@ -72,6 +73,9 @@ interface PropertiesPanelProps {
 	onChange: (next: EditableVisual) => void;
 	onRemove: (visualId: string) => void;
 	onDuplicate: () => void;
+	// Folds this control and the other filter controls on its source into
+	// one smart filter. Absent where the editor offers no such move.
+	onMoveIntoSmartFilter?: (visualId: string) => void;
 	// Back to the page without hunting for a bare patch of canvas to click.
 	onDeselect: () => void;
 	// The page is locked against changes. The panel still opens, because
@@ -218,6 +222,7 @@ export function PropertiesPanel({
 	onChange,
 	onRemove,
 	onDuplicate,
+	onMoveIntoSmartFilter,
 	onDeselect,
 	readOnly = false,
 	groups,
@@ -596,6 +601,25 @@ export function PropertiesPanel({
 						{describeTrim(trimmed)} The rest carried over.
 					</p>
 				)}
+				{onMoveIntoSmartFilter &&
+					!readOnly &&
+					canMergeIntoSmartFilter(visual) && (
+						<div className={styles.mergeNote}>
+							<span className={styles.hint}>
+								Dropdowns, filter groups and search boxes on
+								this source can live in one smart filter box.
+							</span>
+							<button
+								type="button"
+								className={styles.problemAction}
+								onClick={() =>
+									onMoveIntoSmartFilter(visual.visualId)
+								}
+							>
+								Move into smart filter
+							</button>
+						</div>
+					)}
 			</div>
 
 			<div className={styles.panelSearch}>

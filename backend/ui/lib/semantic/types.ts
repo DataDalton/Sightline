@@ -15,7 +15,9 @@ export type FormatHint =
 	| "integer"
 	| "decimal"
 	| "date"
-	| "text";
+	| "text"
+	// Several items in one value, separated by semicolons. Shown as text.
+	| "list";
 
 export interface SemanticField {
 	fieldId: string;
@@ -38,6 +40,8 @@ export interface SemanticField {
 	dataType: string | null;
 	description: string | null;
 	formatHint: FormatHint | null;
+	// What separates the items of a list field. Null reads as a semicolon.
+	listSeparator?: string | null;
 	// Unity Catalog column tags, so a tooltip can show how the source itself
 	// classifies the field.
 	tags: Record<string, string>;

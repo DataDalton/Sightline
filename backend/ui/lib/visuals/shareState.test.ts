@@ -10,6 +10,7 @@ import {
 	type ShareContext,
 	type SharedPageState,
 } from "./shareState";
+import { withAliases } from "../query/smartQuery";
 
 const context: ShareContext = {
 	pages: [
@@ -312,4 +313,56 @@ test("a hand typed link works", () => {
 	assert.deepEqual(back?.filters?.["w-date"], [
 		{ field: "Order Date", op: "gte", value: "2026-06-01" },
 	]);
+});
+
+test("a smart filter's query travels as q and comes back as the same tree", () => {
+	const fields = withAliases([
+		{
+			name: "Regional Managers",
+			label: "Regional Managers",
+			kind: "text",
+			measure: false,
+			list: true,
+		},
+		{
+			name: "Status",
+			label: "Status",
+			kind: "text",
+			measure: false,
+			list: false,
+		},
+	]);
+	const smartContext: ShareContext = {
+		...context,
+		smart: { visualId: "w-smart", fields, searchFields: [] },
+	};
+	const tree = {
+		all: [
+			{ field: "Regional Managers", op: "has_item", values: ["Ann Lee"] },
+			{ field: "Status", op: "eq", values: ["Open"], negate: true },
+		],
+	};
+	const params = encodeShareParams(
+		{ filters: { "w-smart": [{ field: "", op: "tree", tree }] } },
+		smartContext,
+	);
+	assert.equal(params.get("q"), 'rm="Ann Lee" -status=Open');
+	assert.deepEqual(decodeShareParams(params, smartContext)?.filters, {
+		"w-smart": [{ field: "", op: "tree", tree }],
+	});
+
+	// A field no control owns lands in the smart filter.
+	const loose = decodeShareParams(
+		new URLSearchParams("status=Won"),
+		smartContext,
+	);
+	assert.deepEqual(loose?.filters, {
+		"w-smart": [
+			{
+				field: "",
+				op: "tree",
+				tree: { all: [{ field: "Status", op: "eq", values: ["Won"] }] },
+			},
+		],
+	});
 });

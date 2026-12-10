@@ -192,6 +192,13 @@ function splitSearches(raw: unknown): { plain: unknown; searches: unknown[] } {
 	const searches: unknown[] = [];
 	for (const item of raw) {
 		const o = item as Record<string, unknown> | null;
+		// A whole condition tree held as one clause, which is how the smart
+		// filter keeps a query with brackets, OR and NOT in the page state.
+		// Checked as a tree by parseNode like any other.
+		if (o && o.op === "tree") {
+			if (o.tree && typeof o.tree === "object") searches.push(o.tree);
+			continue;
+		}
 		const fields = Array.isArray(o?.fields)
 			? (o.fields as unknown[]).filter(
 					(f): f is string => typeof f === "string" && f !== "",
@@ -478,6 +485,33 @@ export function parseQuerySpec(raw: unknown): QuerySpec {
 		offset,
 		transforms: parseTransforms(o.transforms, dimensions, measures),
 		...(distribution ? { distribution } : {}),
+	};
+}
+
+// Page filters as a list read outside a full query, such as by a value list
+// or a range, split into the plain conditions and the condition tree that the
+// search clauses and smart filter clauses become.
+export function filtersOf(raw: unknown): {
+	filters: QueryFilter[];
+	where: FilterNode | null;
+} {
+	const { plain, searches } = splitSearches(raw);
+	const filters = parseFilters(plain);
+	const count = { leaves: filters.length };
+	const parts = searches.map((search, i) =>
+		parseNode(search, `search ${i}`, 1, count),
+	);
+	if (count.leaves > maxFilters) {
+		throw new QuerySpecError(`at most ${maxFilters} filters are allowed`);
+	}
+	return {
+		filters,
+		where:
+			parts.length === 0
+				? null
+				: parts.length === 1
+					? parts[0]
+					: { all: parts },
 	};
 }
 

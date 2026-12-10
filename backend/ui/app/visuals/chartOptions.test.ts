@@ -282,3 +282,29 @@ test("a chart of names is left alone by update markers", () => {
 		option,
 	);
 });
+
+test("a value keeps its slice colour whatever its size", () => {
+	const largerFirst: Option = buildPie(base, true);
+	const smallerFirst: Option = buildPie(
+		{
+			...base,
+			rows: [
+				{ name: "small", value: 9 },
+				{ name: "big", value: 1 },
+			],
+		},
+		true,
+	);
+	const colourOf = (option: Option, name: string) =>
+		option.series[0].data.find((d: { name: string }) => d.name === name)
+			.itemStyle.color;
+	assert.equal(colourOf(largerFirst, "big"), colourOf(smallerFirst, "big"));
+	assert.equal(
+		colourOf(largerFirst, "small"),
+		colourOf(smallerFirst, "small"),
+	);
+	assert.notEqual(
+		colourOf(largerFirst, "big"),
+		colourOf(largerFirst, "small"),
+	);
+});

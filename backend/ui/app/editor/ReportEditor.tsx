@@ -73,6 +73,7 @@ import type { EditorOp } from "../../lib/assistant/surfaces/editor";
 import { ProtectDialog, type PageLock } from "./ProtectPageDialog";
 import { useUser } from "../context/UserContext";
 import { describe } from "../../lib/platform/pageProtection";
+import { mergeIntoSmartFilter } from "../../lib/visuals/smartFilterMerge";
 import type { EditableVisual } from "./types";
 import styles from "./Editor.module.css";
 
@@ -1456,6 +1457,44 @@ export function ReportEditor({
 		placeCopy(visual);
 	}, [locks.protectEdit, selectedId, placeCopy]);
 
+	// Folding the page's filter controls on one source into its smart filter,
+	// undone as one step. See smartFilterMerge for what carries across.
+	const moveIntoSmartFilter = useCallback(
+		(visualId: string) => {
+			if (locks.protectEdit) return;
+			const merged = mergeIntoSmartFilter(
+				visualsRef.current,
+				visualId,
+				() =>
+					typeof crypto !== "undefined"
+						? crypto.randomUUID()
+						: `new-${Date.now()}`,
+			);
+			if (!merged) return;
+			record();
+			const removed = new Set(merged.removed);
+			setVisuals((prev) => {
+				const kept = prev
+					.filter((v) => !removed.has(v.visualId))
+					.map((v) =>
+						v.visualId === merged.smart.visualId ? merged.smart : v,
+					);
+				return merged.created ? [...kept, merged.smart] : kept;
+			});
+			for (const id of merged.removed) {
+				markPending({ type: "removeVisual", visualId: id });
+			}
+			markPending(
+				merged.created
+					? { type: "addVisual", visual: merged.smart }
+					: { type: "updateVisual", visualId: merged.smart.visualId },
+			);
+			selectVisual(merged.smart.visualId);
+			setDirty(true);
+		},
+		[locks.protectEdit, markPending, record, selectVisual],
+	);
+
 	// The shortcuts an author expects of anything they arrange things on.
 	//
 	// Ignored while somebody is typing: the panel is full of text fields and a
@@ -2790,6 +2829,7 @@ export function ReportEditor({
 								onChange={updateVisual}
 								onRemove={removeVisual}
 								onDuplicate={duplicateVisual}
+								onMoveIntoSmartFilter={moveIntoSmartFilter}
 								onDeselect={() => selectVisual(null)}
 								readOnly={
 									locks.protectEdit ||

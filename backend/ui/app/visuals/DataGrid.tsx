@@ -105,6 +105,8 @@ interface DataGridProps {
 	// A row at the foot holding the total of every measure across the whole
 	// result rather than across the rows that happen to be loaded.
 	showTotals?: boolean;
+	// The order the rows are in until a reader sorts them, set by the author.
+	openSort?: SortState | null;
 	// The change against an earlier window, shown under each measure. Both
 	// halves are needed: the field says which range filter to move, the period
 	// says how far.
@@ -226,6 +228,7 @@ export function DataGrid({
 	fields,
 	pageSize = 200,
 	showTotals = false,
+	openSort = null,
 	compareTo,
 	compareField,
 	density = "comfortable",
@@ -255,6 +258,16 @@ export function DataGrid({
 	]);
 	// Held by the page, so a reload, a link and a saved view can carry them.
 	const [gridState, updateGridState] = useGridState(visualId);
+	// The author's order stands until a reader picks one of their own.
+	const openSortField = openSort?.field ?? null;
+	const openSortDirection = openSort?.direction ?? "desc";
+	const fallbackSort = useMemo<SortState | null>(
+		() =>
+			openSortField
+				? { field: openSortField, direction: openSortDirection }
+				: null,
+		[openSortField, openSortDirection],
+	);
 	const sortState = useMemo<SortState | null>(
 		() =>
 			gridState.sort
@@ -262,8 +275,8 @@ export function DataGrid({
 						field: gridState.sort.key,
 						direction: gridState.sort.direction,
 					}
-				: null,
-		[gridState.sort],
+				: fallbackSort,
+		[gridState.sort, fallbackSort],
 	);
 	const setSort = useCallback(
 		(
@@ -278,7 +291,7 @@ export function DataGrid({
 							field: current.sort.key,
 							direction: current.sort.direction,
 						}
-					: null;
+					: fallbackSort;
 				const after = typeof next === "function" ? next(before) : next;
 				if (after === before) return current;
 				const { sort: _dropped, ...rest } = current;
@@ -292,7 +305,7 @@ export function DataGrid({
 						}
 					: rest;
 			}),
-		[updateGridState],
+		[updateGridState, fallbackSort],
 	);
 	const columnFilterState = useMemo(
 		() => gridState.filters ?? {},

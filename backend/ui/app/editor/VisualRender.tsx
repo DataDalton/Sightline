@@ -2199,6 +2199,7 @@ function body(type: string): React.ReactNode {
 			);
 
 		case "searchFilter":
+		case "smartFilter":
 			return (
 				<>
 					<Caption x={l} y={t + 8}>

@@ -1622,6 +1622,10 @@ const migrations: string[] = [
 	// follows the catalogue's comment on every sync. See lib/semantic/fieldSync.
 	`ALTER TABLE source_fields ADD COLUMN IF NOT EXISTS description_edited_on TIMESTAMPTZ`,
 
+	// What separates the items of a list field, such as ";" or ",". Null reads
+	// as a semicolon. See lib/semantic/formatHint.
+	`ALTER TABLE source_fields ADD COLUMN IF NOT EXISTS list_separator TEXT`,
+
 	// Which sources a stored access answer asked about, so a source registered
 	// after it is asked about rather than refused. See lib/auth/sourceCoverage.
 	`ALTER TABLE reader_access ADD COLUMN IF NOT EXISTS asked_keys JSONB`,

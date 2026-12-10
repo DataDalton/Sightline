@@ -23,11 +23,21 @@
 // Cross-filtering and drill position are deliberately left out. Both are
 // momentary: a reader clicks a bar, reads the page, clicks it again.
 
+import {
+	asQuery,
+	parseQuery,
+	queryText,
+	type Node,
+	type SmartField,
+} from "../query/smartQuery";
+
 export interface ShareClause {
 	field: string;
 	op: string;
 	value?: string;
 	values?: string[];
+	// A smart filter's whole query, held as one clause with op "tree".
+	tree?: unknown;
 }
 
 export interface SharedPageState {
@@ -53,11 +63,18 @@ export interface ShareContext {
 	// Dimension names, for the breakdown and time grain switchers.
 	dimensions: string[];
 	views: { viewId: string; name: string }[];
+	// The page's smart filter, whose query is written as q in the address
+	// rather than a parameter per field.
+	smart?: {
+		visualId: string;
+		fields: SmartField[];
+		searchFields: string[];
+	} | null;
 }
 
 // Parameter names this owns, so a field called "View" cannot quietly become the
 // saved view.
-const reserved = new Set(["page", "by", "grain", "view", "edit"]);
+const reserved = new Set(["page", "by", "grain", "view", "edit", "q"]);
 
 // A name as a parameter: camel case, letters and digits only.
 //
@@ -224,6 +241,12 @@ export function encodeShareParams(
 		context.widgets.map((w) => [w.visualId, w.field] as const),
 	);
 	for (const [widgetId, clauses] of Object.entries(state.filters ?? {})) {
+		if (context.smart && widgetId === context.smart.visualId) {
+			const query = asQuery(clauses?.[0]?.tree);
+			const text = query ? queryText(query, context.smart.fields) : "";
+			if (text !== "") params.set("q", text);
+			continue;
+		}
 		const field = fieldOf.get(widgetId);
 		if (!field || !Array.isArray(clauses)) continue;
 		const packed = packClauses(clauses);
@@ -288,6 +311,14 @@ export function decodeShareParams(
 	}
 
 	const filters: Record<string, ShareClause[]> = {};
+	const smart = context.smart ?? null;
+	const smartNodes: Node[] = [];
+	const q = params.get("q");
+	if (smart && q) {
+		smartNodes.push(
+			...parseQuery(q, smart.fields, smart.searchFields).query.all,
+		);
+	}
 	for (const [key, value] of params.entries()) {
 		if (reserved.has(key)) continue;
 
@@ -299,10 +330,33 @@ export function decodeShareParams(
 		const ambiguous =
 			context.widgets.filter((w) => fieldParam(w.field) === key).length >
 			1;
-		if (!widget || ambiguous) continue;
+		if (!widget || ambiguous) {
+			// A field no control owns goes to the smart filter, which can show
+			// and clear anything, unless the link carried the whole query.
+			if (smart && !q && !ambiguous) {
+				const matches = smart.fields.filter(
+					(f) => fieldParam(f.name) === key,
+				);
+				if (matches.length === 1) {
+					for (const clause of unpackClauses(
+						matches[0].name,
+						value,
+					)) {
+						smartNodes.push(clause);
+					}
+				}
+			}
+			continue;
+		}
 
 		const clauses = unpackClauses(widget.field, value);
 		if (clauses.length > 0) filters[widget.visualId] = clauses;
+	}
+
+	if (smart && smartNodes.length > 0) {
+		filters[smart.visualId] = [
+			{ field: "", op: "tree", tree: { all: smartNodes } },
+		];
 	}
 
 	if (Object.keys(filters).length > 0) state.filters = filters;

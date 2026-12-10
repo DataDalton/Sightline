@@ -134,7 +134,16 @@ export function walkClauses(value: unknown, visit: FieldVisit): unknown {
 		}
 		let emptied = false;
 		for (const [key, inner] of Object.entries(clause)) {
-			if (key === "field" || !Array.isArray(inner)) continue;
+			if (key === "field") continue;
+			// A single nested condition, such as a smart filter's tree or the
+			// condition under a NOT, is walked as a list of one.
+			if (isObject(inner) && (key === "tree" || key === "not")) {
+				const walked = walkClauses([inner], visit) as unknown[];
+				if (walked.length === 0) emptied = true;
+				else clause[key] = walked[0];
+				continue;
+			}
+			if (!Array.isArray(inner)) continue;
 			const walked = walkClauses(inner, visit) as unknown[];
 			if (inner.length > 0 && walked.length === 0) emptied = true;
 			clause[key] = walked;

@@ -471,3 +471,30 @@ test("a distribution chart with no dimension asks nothing", () => {
 		null,
 	);
 });
+
+test("a table opens in the order its author set, on a measure it shows", () => {
+	const shape = queryForVisual("table", {
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		options: { openSortBy: "Revenue" },
+	});
+	assert.deepEqual(shape?.sort, [{ field: "Revenue", direction: "desc" }]);
+
+	const ascending = queryForVisual("table", {
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		options: { openSortBy: "Revenue", openSortDirection: "asc" },
+	});
+	assert.deepEqual(ascending?.sort, [{ field: "Revenue", direction: "asc" }]);
+
+	// A measure that has left the table is no order at all.
+	const stale = queryForVisual("table", {
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Units"],
+		options: { openSortBy: "Revenue" },
+	});
+	assert.deepEqual(stale?.sort, []);
+});

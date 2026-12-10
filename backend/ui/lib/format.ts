@@ -11,7 +11,9 @@ export type FormatHint =
 	| "integer"
 	| "decimal"
 	| "date"
-	| "text";
+	| "text"
+	// Several items in one value, separated by semicolons. Shown as text.
+	| "list";
 
 // How an empty group reads wherever rows are split by a dimension. A filter
 // on this label means the value is empty.

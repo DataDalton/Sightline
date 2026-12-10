@@ -3,6 +3,7 @@ import {
 	selectionValue,
 	type SelectionClause,
 } from "./selection";
+import { asQuery, describeCondition, fieldsOf } from "../query/smartQuery";
 
 // What an empty visual says about why it is empty.
 //
@@ -103,8 +104,26 @@ export function describeFilters(
 	nameOf: (field: string) => string = (field) => field,
 ): string[] {
 	const byField = new Map<string, Clause[]>();
+	const smart: string[] = [];
 	for (const raw of clauses) {
 		const clause = record(raw);
+		// A smart filter's query, one line per condition in it.
+		if (clause.op === "tree") {
+			const query = asQuery((raw as { tree?: unknown }).tree);
+			const names = [...new Set((query?.all ?? []).flatMap(fieldsOf))];
+			const fields = names.map((name) => ({
+				name,
+				label: nameOf(name),
+				kind: "text" as const,
+				measure: false,
+				list: false,
+				aliases: [],
+			}));
+			for (const node of query?.all ?? []) {
+				smart.push(describeCondition(node, fields));
+			}
+			continue;
+		}
 		if (typeof clause.field !== "string" || typeof clause.op !== "string") {
 			continue;
 		}
@@ -117,7 +136,7 @@ export function describeFilters(
 		const line = describeField(field, held, nameOf);
 		if (line) out.push(line);
 	}
-	return out;
+	return [...out, ...smart];
 }
 
 const missingPattern = /no longer exists/i;

@@ -344,6 +344,8 @@ function sourcesFor(report: {
 			displayName: f.displayName,
 			dataType: f.dataType,
 			formatHint: f.formatHint,
+			listSeparator: f.listSeparator ?? null,
+			folder: f.folder,
 			description: f.description,
 			tags: f.tags,
 		});

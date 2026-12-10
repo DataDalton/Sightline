@@ -63,6 +63,8 @@ function fieldOf(f: SemanticField) {
 		displayName: f.displayName,
 		dataType: f.dataType,
 		formatHint: f.formatHint,
+		listSeparator: f.listSeparator ?? null,
+		folder: f.folder,
 		description: f.description,
 		tags: f.tags,
 	};

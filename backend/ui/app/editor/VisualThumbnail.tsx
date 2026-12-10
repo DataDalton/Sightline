@@ -1069,6 +1069,7 @@ export function VisualThumbnail({ type, size = 40 }: ThumbnailProps) {
 				);
 
 			case "searchFilter":
+			case "smartFilter":
 				return (
 					<>
 						<rect

@@ -995,6 +995,17 @@
    rule down its left edge. One of those reads as a note; forty of them stacked
    in a 320 pixel column read as the panel, and the controls become the thing
    between the notes. */
+.mergeNote {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-1);
+}
+
+.mergeNote .hint {
+	margin-top: 0;
+}
+
 .hint {
 	margin-top: var(--space-1);
 	font-size: var(--text-xs);
@@ -1687,9 +1698,14 @@ textarea.input {
 	font-size: var(--text-sm);
 }
 
+/* Fills the strip item around it. Most items are as wide as their control, so
+   this changes nothing for them, and the smart filter's item takes the rest of
+   the row, as it does on the page. */
 .controlSlot {
 	position: relative;
 	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
 	flex-direction: column;
 	gap: var(--space-1);
 	padding: var(--space-2);
@@ -1733,6 +1749,11 @@ textarea.input {
 	align-items: flex-end;
 	gap: var(--space-3);
 	pointer-events: none;
+}
+
+.controlPreview > * {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 /* Colour ramps. Picked by looking at them rather than from a list of names,

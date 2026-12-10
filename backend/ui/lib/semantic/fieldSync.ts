@@ -6,6 +6,7 @@ import { readColumns, runCatalogQuery } from "./ucMetadata";
 import { isAuthored, isPresent } from "./authoredFields";
 import { defaultTableExpr, quotedRef } from "./types";
 import { legacyLabel, toLabel } from "./fieldLabel";
+import { formatHintFor, listSeparatorIn } from "./formatHint";
 import {
 	detectRenames,
 	type FieldPrint,
@@ -82,31 +83,6 @@ interface Fingerprint {
 	comment: string | null;
 	ordinal: number;
 	expression: string | null;
-}
-
-// A display hint so a measure renders as currency rather than a bare number.
-// Inferred from the name, which is all a newly discovered field offers.
-function formatHintFor(name: string, kind: "dimension" | "measure"): string {
-	const n = name.toLowerCase();
-	if (n.endsWith(" pct") || n.includes("percent") || n.includes(" rate"))
-		return "percent";
-	if (
-		n.includes("sales") ||
-		n.includes("amount") ||
-		n.includes("revenue") ||
-		n.includes("due") ||
-		n.includes("paid") ||
-		n.includes("price") ||
-		n.includes("cost") ||
-		n.includes("margin") ||
-		n.includes("freight") ||
-		n.includes("exposure")
-	)
-		return "currency";
-	if (n.includes("count") || n.includes("units")) return "integer";
-	if (kind === "dimension" && (n.includes("date") || n.endsWith(" start")))
-		return "date";
-	return kind === "measure" ? "decimal" : "text";
 }
 
 // A plain table has no semantic layer, so the kind is inferred. Only an
@@ -338,8 +314,9 @@ export async function syncSourceFields(
 			await sql(
 				`INSERT INTO source_fields
 				   (source_key, field_name, display_name, field_kind, sql_expr,
-				    data_type, description, format_hint, sort_order)
-				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+				    data_type, description, format_hint, sort_order,
+				    list_separator)
+				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 				 ON CONFLICT (source_key, field_name) DO NOTHING`,
 				[
 					sourceKey,
@@ -355,8 +332,16 @@ export async function syncSourceFields(
 						: defaultTableExpr(field.name, field.kind),
 					field.dataType,
 					field.description,
-					formatHintFor(field.name, field.kind),
+					formatHintFor(
+						field.name,
+						field.kind,
+						field.expression,
+						field.description,
+					),
 					field.sortOrder,
+					field.kind === "dimension"
+						? listSeparatorIn(field.description, field.expression)
+						: null,
 				],
 			);
 			added.push(field.name);
@@ -455,6 +440,27 @@ export async function syncSourceFields(
 					})),
 				),
 			],
+		);
+	}
+
+	// A dimension whose definition says it holds a list is marked as one,
+	// which is what lets a filter offer its items one at a time and match a
+	// whole item. The hint is set only over the plain text hint, so a hint
+	// somebody chose is kept. The separator the definition names is filled in
+	// only where none is stored, so one chosen in the admin is kept too.
+	for (const field of fields) {
+		if (field.kind !== "dimension") continue;
+		const separator = listSeparatorIn(field.description, field.expression);
+		if (separator === null) continue;
+		await sql(
+			`UPDATE source_fields
+			 SET format_hint = 'list',
+			     list_separator = coalesce(list_separator, $3),
+			     modified_on = now()
+			 WHERE source_key = $1 AND field_name = $2
+			   AND (format_hint IS NULL OR format_hint = 'text'
+			        OR (format_hint = 'list' AND list_separator IS NULL))`,
+			[sourceKey, field.name, separator],
 		);
 	}
 

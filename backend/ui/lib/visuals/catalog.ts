@@ -200,6 +200,21 @@ export function optionValue<T = unknown>(
 		| undefined;
 }
 
+// The order a table opens in, when its author set one on a measure it shows.
+// Null where none is set or the measure has since left the table.
+export function openSortOf(
+	visualType: string,
+	config: { measures?: string[]; options?: Record<string, unknown> },
+): { field: string; direction: "asc" | "desc" } | null {
+	const field = optionValue<string>(visualType, config, "openSortBy");
+	if (!field || !(config.measures ?? []).includes(field)) return null;
+	const direction =
+		optionValue<string>(visualType, config, "openSortDirection") === "asc"
+			? "asc"
+			: "desc";
+	return { field, direction };
+}
+
 // A forecast past the last date, for the chart types drawn across periods.
 // Shared so every type offers the same two controls with the same limits.
 const forecastOptions: VisualOption[] = [
@@ -1229,6 +1244,23 @@ export const visualCatalog: VisualTypeDefinition[] = [
 				fallback: false,
 				help: "A row pinned to the foot holding the total of every measure across the whole result, not only the rows loaded so far. Asked as its own query, so it is right for a table of two million rows showing the first two hundred.",
 			},
+			{
+				key: "openSortBy",
+				label: "Sorted on open by",
+				kind: "field",
+				scope: "measure",
+				help: "The figure the rows are in order of when the page opens, so a work list starts with the rows that matter most. A reader's own sort takes its place.",
+			},
+			{
+				key: "openSortDirection",
+				label: "Sorted on open",
+				kind: "select",
+				choices: [
+					{ value: "desc", label: "Largest first" },
+					{ value: "asc", label: "Smallest first" },
+				],
+				fallback: "desc",
+			},
 		],
 		defaultLayout: { w: 12, h: 6 },
 	},
@@ -1434,6 +1466,67 @@ export const visualCatalog: VisualTypeDefinition[] = [
 			},
 		],
 		defaultLayout: { w: 4, h: 1 },
+	},
+	{
+		type: "smartFilter",
+		label: "Smart filter",
+		category: "filter",
+		guidance:
+			"One box for every filter on the page. Readers pick a field from a menu, choose values, or type a query such as so=Smith opportunity>500k, with OR, NOT and brackets. Each condition shows as a chip they can edit.",
+		encoding: {
+			dimensions: {
+				min: 0,
+				max: 12,
+				label: "Fields plain words search",
+			},
+			measures: { min: 0, max: 1, label: "Count shown beside values" },
+		},
+		supports: {},
+		options: [
+			{
+				key: "placeholder",
+				label: "Placeholder",
+				kind: "text",
+				placeholder: "Filter or search",
+			},
+			{
+				key: "pin1",
+				label: "Pinned field",
+				kind: "field",
+				scope: "dimension",
+				from: "source",
+				help: "Shown as its own button beside the box, for the field readers filter on most. Left empty, the fields readers of this report filter on most are pinned instead.",
+			},
+			{
+				key: "pin2",
+				label: "Second pinned field",
+				kind: "field",
+				scope: "dimension",
+				from: "source",
+			},
+			{
+				key: "pin3",
+				label: "Third pinned field",
+				kind: "field",
+				scope: "dimension",
+				from: "source",
+			},
+			{
+				key: "defaultQuery",
+				label: "Applied on open",
+				kind: "text",
+				placeholder: "year:newest status=Open",
+				help: "A query in the same form readers type. year:newest follows the latest year as data arrives, and date:last90d moves with the calendar.",
+			},
+			{
+				key: "aliases",
+				label: "Short names",
+				kind: "text",
+				placeholder: "so=Sales Owners, tr=Territories",
+				help: "Comma separated. Fields of two or more words also get their initials, such as so, where those point at one field.",
+			},
+		],
+		defaultLayout: { w: 12, h: 1 },
 	},
 	{
 		type: "bulkFilter",

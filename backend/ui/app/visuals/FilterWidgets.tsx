@@ -4,7 +4,9 @@ import { parseAmount } from "../../lib/query/searchText";
 import {
 	Children,
 	Fragment,
+	isValidElement,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -1363,6 +1365,32 @@ export function DimensionSwitch({
 
 // --- The strip that holds them ---------------------------------------------
 
+// The conditions a page holds, counting each condition of a smart filter's
+// query rather than the query as one.
+function conditionCount(clauses: FilterClause[]): number {
+	return clauses.reduce((n, clause) => {
+		if (clause.op !== "tree") return n + 1;
+		const all = (clause.tree as { all?: unknown[] } | undefined)?.all;
+		return n + (Array.isArray(all) ? all.length : 1);
+	}, 0);
+}
+
+// The id of the control a child of the strip renders, read from the visual it
+// is handed, so the strip can tell which hidden controls are set.
+function childVisual(
+	child: React.ReactNode,
+): { visualId: string; visualType: string } | null {
+	if (!isValidElement(child)) return null;
+	const visual = (
+		child.props as { visual?: { visualId?: unknown; visualType?: unknown } }
+	).visual;
+	return visual &&
+		typeof visual.visualId === "string" &&
+		typeof visual.visualType === "string"
+		? { visualId: visual.visualId, visualType: visual.visualType }
+		: null;
+}
+
 export function FilterBar({
 	lead,
 	children,
@@ -1381,13 +1409,62 @@ export function FilterBar({
 		byWidget,
 	} = usePageFilters();
 
+	// One line of controls. Those that do not fit move behind "More filters"
+	// rather than wrapping the strip into bands, and come back as the window
+	// widens. A smart filter is kept in view and goes first, since it is the
+	// way to every field.
+	const itemsRef = useRef<HTMLDivElement | null>(null);
+	const [expanded, setExpanded] = useState(false);
+	const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+
+	const items = Children.toArray(children).filter(Boolean);
+	const itemKey = items
+		.map((child) => childVisual(child)?.visualId ?? "")
+		.join("|");
+
+	useLayoutEffect(() => {
+		const holder = itemsRef.current;
+		if (!holder) return;
+		const measure = () => {
+			const nodes = [...holder.children] as HTMLElement[];
+			for (const node of nodes) node.removeAttribute("data-overflow");
+			if (expanded || nodes.length === 0) {
+				setHiddenIds((prev) => (prev.length === 0 ? prev : []));
+				return;
+			}
+			const top = Math.min(...nodes.map((n) => n.offsetTop));
+			const hidden: string[] = [];
+			for (const node of nodes) {
+				if (node.dataset.keep === "true") continue;
+				if (node.offsetTop > top + 2) {
+					node.setAttribute("data-overflow", "true");
+					hidden.push(node.dataset.visualId ?? "");
+				}
+			}
+			setHiddenIds((prev) =>
+				prev.join("|") === hidden.join("|") ? prev : hidden,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(holder);
+		return () => observer.disconnect();
+	}, [expanded, itemKey]);
+
 	// A page with no controls and nothing selected has no strip. It used to
 	// render regardless, which put an empty bar at the top of pages like the
 	// fulfillment one: something that looked like a visual that had failed to
 	// load, and that could not be selected in the editor because it was not
 	// one.
-	const hasControls = Children.toArray(children).some(Boolean);
+	const hasControls = items.length > 0;
 	if (!lead && !hasControls && !hasAnything) return null;
+
+	const hiddenSet = hiddenIds.filter((id) =>
+		Object.keys(byWidget).some(
+			(key) => key === id || key.startsWith(`${id}:`),
+		),
+	).length;
+	const count = conditionCount(activeClauses);
 
 	return (
 		<div className={styles.bar}>
@@ -1399,49 +1476,82 @@ export function FilterBar({
 					)}
 				</>
 			)}
-			{children}
 
-			{/* A selection made by clicking a chart is shown here as well, so
-			    a reader who cannot see the chart that produced it still knows
-			    the page is filtered and how to undo it. */}
-			{crossFilter && (
-				<button
-					type="button"
-					className={`${styles.chip} ${styles.chipSet}`}
-					onClick={() => setCrossFilter(null)}
-					title="Clear this selection"
-				>
-					<span className={styles.chipLabel}>From selection</span>
-					<span className={styles.chipValue}>
-						{crossFilter.label}
-					</span>
-					<svg
-						width="11"
-						height="11"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2.5"
-						strokeLinecap="round"
-						aria-hidden="true"
+			<div
+				ref={itemsRef}
+				className={`${styles.barItems} ${expanded ? styles.barItemsOpen : ""}`}
+			>
+				{items.map((child, i) => {
+					const visual = childVisual(child);
+					const keep = visual?.visualType === "smartFilter";
+					return (
+						<div
+							key={visual?.visualId ?? i}
+							className={`${styles.barItem} ${keep ? styles.barItemKeep : ""}`}
+							data-visual-id={visual?.visualId ?? ""}
+							data-keep={keep ? "true" : undefined}
+						>
+							{child}
+						</div>
+					);
+				})}
+			</div>
+
+			<div className={styles.barTrail}>
+				{(hiddenIds.length > 0 || expanded) && (
+					<button
+						type="button"
+						className={`${styles.moreFilters} ${hiddenSet > 0 ? styles.moreFiltersSet : ""}`}
+						aria-expanded={expanded}
+						onClick={() => setExpanded((v) => !v)}
 					>
-						<path d="M6 6l12 12M18 6L6 18" />
-					</svg>
-				</button>
-			)}
+						{expanded
+							? "Fewer filters"
+							: `More filters (${hiddenIds.length})${hiddenSet > 0 ? ` · ${hiddenSet} set` : ""}`}
+					</button>
+				)}
 
-			<div className={styles.barSpacer} />
-			{hasAnything && (
-				<button
-					type="button"
-					className={styles.clearAll}
-					onClick={clearAll}
-				>
-					{activeClauses.length > 0
-						? `Clear ${activeClauses.length} ${activeClauses.length === 1 ? "filter" : "filters"}`
-						: "Reset"}
-				</button>
-			)}
+				{/* A selection made by clicking a chart is shown here as well, so
+				    a reader who cannot see the chart that produced it still knows
+				    the page is filtered and how to undo it. */}
+				{crossFilter && (
+					<button
+						type="button"
+						className={`${styles.chip} ${styles.chipSet}`}
+						onClick={() => setCrossFilter(null)}
+						title="Clear this selection"
+					>
+						<span className={styles.chipLabel}>From selection</span>
+						<span className={styles.chipValue}>
+							{crossFilter.label}
+						</span>
+						<svg
+							width="11"
+							height="11"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2.5"
+							strokeLinecap="round"
+							aria-hidden="true"
+						>
+							<path d="M6 6l12 12M18 6L6 18" />
+						</svg>
+					</button>
+				)}
+
+				{hasAnything && (
+					<button
+						type="button"
+						className={styles.clearAll}
+						onClick={clearAll}
+					>
+						{count > 0
+							? `Clear ${count} ${count === 1 ? "filter" : "filters"}`
+							: "Reset"}
+					</button>
+				)}
+			</div>
 		</div>
 	);
 }

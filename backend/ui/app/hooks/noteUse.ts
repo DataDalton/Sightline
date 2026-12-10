@@ -12,9 +12,11 @@ export function noteUse(event: {
 	reportId: string;
 	pageId: string;
 	visualId?: string;
-	action?: "expand" | "figures" | "notes" | "select";
+	action?: "expand" | "figures" | "notes" | "select" | "filter";
+	// With "filter", the field a smart filter condition was set on.
+	field?: string;
 }): void {
-	const key = `${event.reportId}:${event.pageId}:${event.visualId ?? ""}:${event.action ?? ""}`;
+	const key = `${event.reportId}:${event.pageId}:${event.visualId ?? ""}:${event.action ?? ""}:${event.field ?? ""}`;
 	const now = Date.now();
 	if (now - (lastSent.get(key) ?? 0) < quietMs) return;
 	lastSent.set(key, now);

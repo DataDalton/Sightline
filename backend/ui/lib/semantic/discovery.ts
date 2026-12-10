@@ -1,3 +1,4 @@
+import { listSeparators } from "./formatHint";
 import { sql } from "../data/lakebase";
 import type { LatenessSetting } from "../freshness/arrivals";
 import type { Identity } from "../auth/identity";
@@ -442,6 +443,9 @@ export interface FieldEdit {
 	displayName?: string | null;
 	description?: string | null;
 	formatHint?: string | null;
+	// What separates a list field's items. Only a known separator is kept.
+	// See listSeparators.
+	listSeparator?: string | null;
 }
 
 // Labels for one source's fields, written in one statement per field.
@@ -467,7 +471,8 @@ export async function updateSourceFields(
 			   description_edited_on = CASE
 			     WHEN $4 IS NOT NULL AND $4 IS DISTINCT FROM description
 			     THEN now() ELSE description_edited_on END,
-			   format_hint = COALESCE($5, format_hint)
+			   format_hint = COALESCE($5, format_hint),
+			   list_separator = COALESCE($7, list_separator)
 			 WHERE source_key = $1 AND field_name = $2
 			 RETURNING field_id::text AS field_id`,
 			[
@@ -482,6 +487,10 @@ export async function updateSourceFields(
 				// description alone leaves the display name out, and that is
 				// not the same as blanking it.
 				edit.displayName !== undefined,
+				edit.listSeparator != null &&
+				listSeparators.some((s) => s.value === edit.listSeparator)
+					? edit.listSeparator
+					: null,
 			],
 		);
 		changed += rows.length;

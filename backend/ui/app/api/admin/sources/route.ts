@@ -154,6 +154,10 @@ export async function POST(request: NextRequest) {
 							field.formatHint === undefined
 								? undefined
 								: String(field.formatHint ?? "").slice(0, 40),
+						listSeparator:
+							typeof field.listSeparator === "string"
+								? field.listSeparator.slice(0, 4)
+								: undefined,
 					}))
 				: [];
 			const changed = await updateSourceFields(

@@ -12,6 +12,8 @@
 //     number
 //   - a <=> b becomes a IS NOT DISTINCT FROM b
 //   - explode(sequence(a, b)) becomes generate_series(a, b)
+//   - explode(split(a, b)) becomes unnest(string_to_array(a, b)), which is
+//     how a list field's items are read
 //
 // Handled by objects the demonstration creates in Postgres instead, see
 // lib/demo/seed:
@@ -93,7 +95,8 @@ export function toPostgres(
 		.replace(
 			/\bexplode\s*\(\s*sequence\s*\(([^()]*)\)\s*\)/gi,
 			"generate_series($1)",
-		);
+		)
+		.replace(/\bexplode\s*\(\s*split\s*\(/gi, "unnest(string_to_array(");
 
 	return { text: out, values };
 }

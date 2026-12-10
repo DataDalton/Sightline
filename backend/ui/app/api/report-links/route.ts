@@ -6,6 +6,7 @@ import { ensureReadyOrDegrade } from "@/lib/platform/bootstrap";
 import { cachedDefinition } from "@/lib/platform/definitionCache";
 import { listReports } from "@/lib/platform/reports";
 import { filterWidgetsOf } from "@/lib/visuals/filterWidgets";
+import { getSource } from "@/lib/semantic/registry";
 import type { LinkTarget } from "@/lib/visuals/reportLinks";
 
 // The reports this reader can go to, with the filters each page can receive.
@@ -22,6 +23,7 @@ interface Row {
 	visual_id: string | null;
 	visual_type: string | null;
 	config: { dimensions?: unknown; measures?: unknown } | null;
+	source_key: string | null;
 }
 
 // Every page's filter fields, the same for all readers and held until a report
@@ -31,8 +33,10 @@ function pagesByReport() {
 		const rows = await sql<Row>(
 			`SELECT p.report_id::text AS report_id, p.page_id::text AS page_id,
 			        p.title AS page_title, v.visual_id::text AS visual_id,
-			        v.visual_type, v.config
+			        v.visual_type, v.config,
+			        COALESCE(v.source_key, p.source_key, r.source_key) AS source_key
 			 FROM report_pages p
+			 JOIN reports r ON r.report_id = p.report_id
 			 LEFT JOIN report_visuals v
 			   ON v.page_id = p.page_id AND v.is_active = TRUE
 			 WHERE p.is_active = TRUE
@@ -58,15 +62,28 @@ function pagesByReport() {
 		for (const [reportId, held] of pages) {
 			out[reportId] = [...held.values()].map((page) => ({
 				title: page.title,
-				filterFields: filterWidgetsOf(
-					page.rows
-						.filter((r) => r.visual_id && r.visual_type)
-						.map((r) => ({
-							visualId: r.visual_id as string,
-							visualType: r.visual_type as string,
-							config: r.config ?? undefined,
-						})),
-				).map((widget) => widget.field),
+				filterFields: [
+					...filterWidgetsOf(
+						page.rows
+							.filter((r) => r.visual_id && r.visual_type)
+							.map((r) => ({
+								visualId: r.visual_id as string,
+								visualType: r.visual_type as string,
+								config: r.config ?? undefined,
+							})),
+					).map((widget) => widget.field),
+					// A smart filter takes a condition on any dimension of
+					// the source it reads.
+					...page.rows
+						.filter((r) => r.visual_type === "smartFilter")
+						.flatMap(
+							(r) =>
+								(r.source_key
+									? getSource(r.source_key)?.dimensions
+									: undefined
+								)?.map((f) => f.name) ?? [],
+						),
+				],
 			}));
 		}
 		return out;

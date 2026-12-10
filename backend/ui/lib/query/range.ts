@@ -15,7 +15,7 @@ import {
 	sharedValueGet,
 	sharedValueSet,
 } from "./cache";
-import { QuerySpecError, type QueryFilter } from "./spec";
+import { filtersOf, QuerySpecError, type QueryFilter } from "./spec";
 import { perProcess } from "../perProcess";
 
 // The smallest and largest value a field actually takes.
@@ -213,6 +213,9 @@ export async function getFieldRange(
 			// One row from each end. Two small queries rather than one clever
 			// one, because a metric view will not aggregate a dimension and a
 			// UNION across the two would have to.
+			// Page filters arrive as held, search and smart filter clauses
+			// included, so they are split the way a full query splits them.
+			const given = filtersOf(filters);
 			const endpoint = async (direction: "asc" | "desc") => {
 				const compiled = compileQuery(source, {
 					sourceKey,
@@ -220,7 +223,8 @@ export async function getFieldRange(
 					measures: isMeasure ? [field] : [],
 					// An empty value carries no information about the range and
 					// would otherwise sort to one end of it.
-					filters: [...filters, { field, op: "is_not_empty" }],
+					filters: [...given.filters, { field, op: "is_not_empty" }],
+					...(given.where ? { where: given.where } : {}),
 					sort: [{ field, direction }],
 					limit: 1,
 					offset: 0,

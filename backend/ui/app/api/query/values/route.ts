@@ -25,6 +25,10 @@ export async function POST(request: NextRequest) {
 			sourceKey: String(body?.sourceKey ?? ""),
 			field: String(body?.field ?? ""),
 			search: typeof body?.search === "string" ? body.search : undefined,
+			countMeasure:
+				typeof body?.countMeasure === "string"
+					? body.countMeasure
+					: undefined,
 			filters: Array.isArray(body?.filters) ? body.filters : [],
 			limit: Number(body?.limit) || undefined,
 			offset: Number(body?.offset) || undefined,

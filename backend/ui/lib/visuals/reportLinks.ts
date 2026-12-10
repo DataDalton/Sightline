@@ -4,6 +4,7 @@ import {
 	slug as nameInAddress,
 	type ShareClause,
 } from "./shareState";
+import { asQuery, isLeaf, queryText, type Query } from "../query/smartQuery";
 
 // Moving from one report to another, carrying what the reader was looking at.
 //
@@ -72,6 +73,37 @@ export function pageReceiving(
 	return best;
 }
 
+// The conditions of a smart filter query that a control for one field can
+// hold: top-level, not negated, and of a kind the address writes per field.
+function shareableLeaves(query: Query | null): ShareClause[] {
+	if (!query) return [];
+	return query.all.flatMap((node) =>
+		isLeaf(node) &&
+		!node.negate &&
+		[
+			"eq",
+			"contains",
+			"gte",
+			"lte",
+			"gt",
+			"lt",
+			"is_empty",
+			"is_not_empty",
+		].includes(node.op)
+			? [
+					{
+						field: node.field,
+						op: node.op,
+						...(node.value !== undefined
+							? { value: node.value }
+							: {}),
+						...(node.values ? { values: node.values } : {}),
+					},
+				]
+			: [],
+	);
+}
+
 // The address that opens a report filtered to these clauses, written the same way
 // the report writes its own address. A later clause on a field replaces an
 // earlier one, so what was clicked overrides what the page was already set to.
@@ -80,9 +112,25 @@ export function linkAddress(
 	clauses: ShareClause[],
 	pageTitle?: string | null,
 ): string {
+	// A smart filter's query travels whole as q, for a target with a smart
+	// filter of its own, and its plain conditions also travel one per field,
+	// for a target whose controls are one per field.
+	const trees = clauses.filter((c) => c.op === "tree");
+	const plain = [
+		...clauses.filter((c) => c.op !== "tree"),
+		...trees.flatMap((c) => shareableLeaves(asQuery(c.tree))),
+	];
+	const text = trees
+		.map((c) => {
+			const query = asQuery(c.tree);
+			return query ? queryText(query, []) : "";
+		})
+		.filter(Boolean)
+		.join(" ");
+
 	const byField = new Map<string, ShareClause[]>();
-	for (const clause of clauses) byField.set(clause.field, []);
-	for (const clause of clauses) byField.get(clause.field)?.push(clause);
+	for (const clause of plain) byField.set(clause.field, []);
+	for (const clause of plain) byField.get(clause.field)?.push(clause);
 
 	const params = new URLSearchParams();
 	if (pageTitle) params.set("page", nameInAddress(pageTitle));
@@ -93,6 +141,8 @@ export function linkAddress(
 		const packed = packClauses(isRange ? held : [held[held.length - 1]]);
 		if (packed !== null) params.set(fieldParam(field), packed);
 	}
+
+	if (text !== "") params.set("q", text);
 
 	const query = params.toString();
 	return `/r/${encodeURIComponent(slug)}/${query ? `?${query}` : ""}`;

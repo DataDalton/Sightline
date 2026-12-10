@@ -47,3 +47,12 @@ test("null safe equality and generated bins are rewritten", () => {
 		'SELECT generate_series(1, 30) AS "__bucket"',
 	);
 });
+
+test("splitting a list into items reads in Postgres", () => {
+	assert.equal(
+		toPostgres(
+			"FROM s, LATERAL explode(split(CAST(s.`x` AS STRING), ';')) AS t(item)",
+		).text,
+		"FROM s, LATERAL unnest(string_to_array(CAST(s.\"x\" AS STRING), ';')) AS t(item)",
+	);
+});

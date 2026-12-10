@@ -421,3 +421,103 @@ test("a search naming one field stays a plain filter", () => {
 	]);
 	assert.equal(spec.where, undefined);
 });
+
+test("a whole item of a list matches between separators, never inside a name", () => {
+	const spec = parseQuerySpec({
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		filters: [
+			{ field: "Category", op: "has_item", values: ["Bo", "a_b%"] },
+		],
+	});
+	const { sql, params } = compileQuery(source, spec);
+	assert.match(
+		sql,
+		/CONCAT\(CAST\(:f0_sep AS STRING\), REPLACE\(REPLACE\(LOWER\(COALESCE\(CAST\(`Category` AS STRING\), ''\)\), :f0_sep_after, CAST\(:f0_sep AS STRING\)\), :f0_sep_before, CAST\(:f0_sep AS STRING\)\), CAST\(:f0_sep AS STRING\)\) LIKE :f0_0/,
+	);
+	assert.equal(params.f0_sep, ";");
+	assert.equal(params.f0_sep_after, "; ");
+	assert.equal(params.f0_sep_before, " ;");
+	assert.equal(params.f0_0, "%;bo;%");
+	assert.equal(params.f0_1, "%;a\\_b\\%;%");
+});
+
+test("a list field is split on its own separator", () => {
+	const commas: SemanticSource = {
+		...source,
+		dimensions: [
+			{ ...field("Category", "dimension"), listSeparator: "," },
+			field("Region", "dimension"),
+		],
+	};
+	const spec = parseQuerySpec({
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		filters: [{ field: "Category", op: "has_item", values: ["Bo"] }],
+	});
+	const { params } = compileQuery(commas, spec);
+	assert.equal(params.f0_sep, ",");
+	assert.equal(params.f0_sep_after, ", ");
+	assert.equal(params.f0_0, "%,bo,%");
+});
+
+test("a period is turned into dates when the query is built", () => {
+	const spec = parseQuerySpec({
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		filters: [{ field: "Category", op: "within", value: "last30d" }],
+	});
+	const { sql, params } = compileQuery(source, spec);
+	assert.match(
+		sql,
+		/`Category` >= CAST\(:f0_from AS TIMESTAMP\) AND `Category` < CAST\(:f0_until AS TIMESTAMP\)/,
+	);
+	assert.match(String(params.f0_from), /^\d{4}-\d{2}-\d{2}$/);
+	assert.throws(
+		() =>
+			compileQuery(
+				source,
+				parseQuerySpec({
+					sourceKey: "orders",
+					dimensions: ["Region"],
+					measures: [],
+					filters: [
+						{ field: "Category", op: "within", value: "soon" },
+					],
+				}),
+			),
+		QuerySpecError,
+	);
+});
+
+test("a smart filter clause joins the condition tree of the query", () => {
+	const spec = parseQuerySpec({
+		sourceKey: "orders",
+		dimensions: ["Region"],
+		measures: ["Revenue"],
+		filters: [
+			{ field: "Region", op: "eq", values: ["East"] },
+			{
+				field: "",
+				op: "tree",
+				tree: {
+					all: [
+						{
+							any: [
+								{ field: "Category", op: "eq", values: ["A"] },
+								{ field: "Category", op: "eq", values: ["B"] },
+							],
+						},
+					],
+				},
+			},
+		],
+	});
+	assert.equal(spec.filters.length, 1);
+	assert.ok(spec.where);
+	const { sql } = compileQuery(source, spec);
+	assert.match(sql, /OR/);
+});

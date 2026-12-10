@@ -87,6 +87,7 @@ const behaviours: Record<string, PreviewBehaviour> = {
 	dropdownFilter: "narrow",
 	bulkFilter: "narrow",
 	searchFilter: "narrow",
+	smartFilter: "narrow",
 	filterBar: "narrow",
 
 	numericRangeFilter: "band",

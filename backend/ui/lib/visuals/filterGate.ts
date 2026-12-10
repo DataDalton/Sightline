@@ -1,4 +1,5 @@
 import { isFilterVisual, isPageControl } from "./catalog";
+import { asQuery, isLeaf } from "../query/smartQuery";
 
 // A visual or a page that waits for a filter before it asks for anything.
 //
@@ -55,5 +56,13 @@ export function waitingFor(required: string[], clauses: unknown[]): string[] {
 			.filter((clause) => clause && isSet(clause))
 			.map((clause) => clause.field),
 	);
+	// A smart filter's query sets a field when it holds a condition on it at
+	// the top, which every row has to meet.
+	for (const clause of clauses as { op?: unknown; tree?: unknown }[]) {
+		if (clause?.op !== "tree") continue;
+		for (const node of asQuery(clause.tree)?.all ?? []) {
+			if (isLeaf(node) && !node.negate) set.add(node.field);
+		}
+	}
 	return required.filter((field) => !set.has(field));
 }

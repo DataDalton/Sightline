@@ -823,6 +823,7 @@ async function changeOtherItems(
 			 SET display_name = coalesce(n.display_name, o.display_name),
 			     description  = coalesce(n.description, o.description),
 			     format_hint  = coalesce(n.format_hint, o.format_hint),
+			     list_separator = coalesce(n.list_separator, o.list_separator),
 			     folder       = coalesce(n.folder, o.folder),
 			     is_default   = o.is_default OR n.is_default,
 			     modified_by  = $4,

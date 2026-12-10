@@ -1,0 +1,341 @@
+/* The smart filter: pinned fields, chips, the box and its buttons on one line,
+   and a line under them saying what is applied. Takes the room left in the
+   filter strip, so the box grows rather than wrapping. */
+.smart {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	flex: 1 1 420px;
+	min-width: 0;
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+/* The box itself, at chip height, growing into whatever the row has left. */
+.inputWrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 220px;
+	min-width: 180px;
+	min-height: 30px;
+	padding: 0 var(--space-1) 0 var(--space-3);
+	gap: var(--space-2);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-full);
+	background: var(--surface-raised);
+}
+
+.inputWrap:focus-within {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -1px;
+	border-color: transparent;
+}
+
+/* Written as a query, the box reads as code and keeps every character the
+   same width, so a bracket lines up with the one it closes. */
+.inputWrapQuery .input {
+	font-family: var(--font-mono);
+}
+
+.inputIcon {
+	flex-shrink: 0;
+	color: var(--text-muted);
+}
+
+.input {
+	flex: 1;
+	min-width: 0;
+	padding: 5px 0;
+	border: none;
+	background: transparent;
+	color: var(--text-primary);
+	font-size: var(--text-xs);
+	font-family: inherit;
+}
+
+.input:focus {
+	outline: none;
+}
+
+.apply {
+	padding: 3px var(--space-3);
+	border-radius: var(--radius-full);
+	background: var(--brand);
+	color: var(--brand-contrast);
+	font-size: var(--text-xs);
+	font-weight: 600;
+}
+
+.addButton,
+.modeButton {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: 30px;
+	padding: 5px var(--space-3);
+	border: 1px dashed var(--border-strong);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.addButton:hover,
+.modeButton:hover {
+	border-style: solid;
+	color: var(--text-primary);
+	background: var(--state-hover);
+}
+
+.modeButton {
+	border-style: solid;
+	border-color: var(--border-default);
+	font-family: var(--font-mono);
+	font-weight: 500;
+}
+
+.modeButtonOn,
+.modeButtonOn:hover {
+	border-color: var(--brand);
+	background: var(--brand-subtle);
+	color: var(--text-primary);
+}
+
+/* --- under the row --- */
+
+.meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-3);
+	padding: 0 var(--space-1);
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+}
+
+.sentence {
+	min-width: 0;
+	text-wrap: pretty;
+}
+
+.total {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.total strong {
+	color: var(--text-primary);
+	font-weight: 600;
+}
+
+.empty {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-2);
+	color: var(--warning);
+	font-weight: 600;
+}
+
+.problems {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-3);
+	padding: 0 var(--space-1);
+}
+
+.problem {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--danger);
+}
+
+/* A one-click repair, such as the field the reader probably meant or the
+   condition that emptied the page. */
+.fix {
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-full);
+	background: var(--state-hover);
+	color: var(--text-primary);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.fix:hover {
+	background: var(--brand-subtle);
+}
+
+/* --- suggestions --- */
+
+.suggestions {
+	max-height: 340px;
+	overflow-y: auto;
+	padding: var(--space-1);
+}
+
+.group {
+	padding: var(--space-2) var(--space-2) var(--space-1);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+}
+
+.suggestion {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	width: 100%;
+	padding: 6px var(--space-2);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-sm);
+	text-align: left;
+	color: var(--text-primary);
+}
+
+.suggestionOn {
+	background: var(--state-hover);
+	box-shadow: inset 2px 0 0 var(--brand);
+}
+
+.suggestionLabel {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.suggestionDetail {
+	margin-left: auto;
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+}
+
+/* --- field menu --- */
+
+.fieldList {
+	max-height: 320px;
+}
+
+.kind {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	width: 20px;
+	height: 18px;
+	border-radius: var(--radius-sm);
+	background: var(--surface-sunken);
+	color: var(--text-muted);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+/* --- pickers --- */
+
+.pickerTitle {
+	padding: 0 var(--space-1);
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.chipSentence {
+	padding: 0 var(--space-1);
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	text-wrap: pretty;
+}
+
+.pickerStack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.pickerRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.pickerSpacer {
+	flex: 1;
+}
+
+.pickerApply {
+	padding: 5px var(--space-3);
+	border-radius: var(--radius-md);
+	background: var(--brand);
+	color: var(--brand-contrast);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.pickerApply:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.pickerQuiet {
+	padding: 4px var(--space-2);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+}
+
+.pickerQuiet:hover {
+	color: var(--text-primary);
+	background: var(--state-hover);
+}
+
+.pickerQuietOn {
+	border-color: var(--brand);
+	background: var(--brand-subtle);
+	color: var(--text-primary);
+}
+
+.chipActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--border-subtle);
+}
+
+.count {
+	margin-left: auto;
+	flex-shrink: 0;
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.mono {
+	font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.suggestionOn {
+		transition: none;
+	}
+}

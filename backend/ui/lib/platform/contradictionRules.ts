@@ -1,6 +1,8 @@
 // Finding published reports that show the same measure in a way that can disagree, and
 // saying why. Pure, so what counts as the same figure can be tested.
 
+import { asQuery, describeQuery } from "../query/smartQuery";
+
 export interface ComparedVisual {
 	visualId: string;
 	reportId: string;
@@ -32,6 +34,8 @@ export interface Candidate {
 
 function clauseKey(clause: unknown): string {
 	const held = (clause ?? {}) as Record<string, unknown>;
+	// A smart filter's query is the whole tree, so the tree is its key.
+	if (held.op === "tree") return JSON.stringify(["tree", held.tree]);
 	const values = Array.isArray(held.values)
 		? [...held.values].map(String).sort()
 		: held.value;
@@ -40,6 +44,10 @@ function clauseKey(clause: unknown): string {
 
 function clauseWords(clause: unknown): string {
 	const held = (clause ?? {}) as Record<string, unknown>;
+	if (held.op === "tree") {
+		const query = asQuery(held.tree);
+		return query ? describeQuery(query, []) : "the page's query";
+	}
 	const values = Array.isArray(held.values)
 		? held.values.join(", ")
 		: String(held.value ?? "");

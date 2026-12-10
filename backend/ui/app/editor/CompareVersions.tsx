@@ -347,6 +347,7 @@ function PageCopy({
 				here.map((pair) => ({
 					visualId: pair.spec.visualId,
 					visualType: pair.spec.visualType,
+					sourceKey: pair.spec.sourceKey,
 					config: pair.spec.config as {
 						dimensions?: string[];
 						measures?: string[];
@@ -354,8 +355,9 @@ function PageCopy({
 					},
 				})),
 				new Date(),
+				(v) => (v.sourceKey ? sources[v.sourceKey] : undefined),
 			),
-		[here],
+		[here, sources],
 	);
 
 	// Measured after layout rather than worked out from the rectangles, since

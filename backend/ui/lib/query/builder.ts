@@ -1,4 +1,6 @@
 import { valuelessOperators } from "../search/types";
+import { parsePeriod, periodRange } from "./relativeDates";
+import { listSeparatorOf } from "../semantic/formatHint";
 import {
 	findField,
 	findMissingField,
@@ -118,7 +120,7 @@ export interface CompiledQuery {
 
 // Databricks quotes identifiers with backticks. Metric view field names carry
 // spaces, so every reference is quoted and embedded backticks are doubled.
-function quoteIdent(name: string): string {
+export function quoteIdent(name: string): string {
 	return `\`${name.replace(/`/g, "``")}\``;
 }
 
@@ -177,6 +179,13 @@ export function nextDay(value: string): string | null {
 	return date.toISOString().slice(0, 10);
 }
 
+// A value matched literally inside a LIKE pattern, with the pattern characters
+// and the escape character itself escaped by a backslash, which is the default
+// escape on every warehouse the platform reads.
+function escapeLike(value: string): string {
+	return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 function buildFilterSql(
 	source: SemanticSource,
 	field: SemanticField,
@@ -203,6 +212,67 @@ function buildFilterSql(
 				? `(SELECT ${expr} FROM ${quotedSourceRef(source)} WHERE ${expr} IS NOT NULL GROUP BY ${expr} ORDER BY ${expr} DESC LIMIT 1)`
 				: `(SELECT MAX(${expr}) FROM ${quotedSourceRef(source)})`;
 		return `${expr} = ${newest}`;
+	}
+
+	// One whole item of a list held as text, such as "Ann Lee; Bo Diaz", split
+	// on the field's own separator. The list is put between separators with
+	// the spaces around them taken out,
+	// so an item is found only between two of them, and "Bo" does not match
+	// "Bo Diaz". Written with LIKE rather than a split so it runs the same on
+	// every warehouse the platform reads.
+	if (filter.op === "has_item") {
+		if (field.kind === "measure") {
+			throw new QuerySpecError(
+				`"${field.name}" is a measure. Only a dimension holds items.`,
+			);
+		}
+		const items = (
+			filter.values && filter.values.length > 0
+				? filter.values
+				: [filter.value ?? ""]
+		)
+			.map((item) => String(item).trim())
+			.filter((item) => item !== "");
+		if (items.length === 0) {
+			throw new QuerySpecError(
+				`An item match on "${field.name}" names no item`,
+			);
+		}
+		// The separator goes in as a parameter, so a new line or a pipe needs
+		// no escaping in the statement, and no field setting can write SQL.
+		const separator = listSeparatorOf(field.listSeparator);
+		const sep = `${marker}_sep`;
+		const padded = `${marker}_sep_after`;
+		const leading = `${marker}_sep_before`;
+		params[sep] = separator;
+		params[padded] = `${separator} `;
+		params[leading] = ` ${separator}`;
+		// Cast, since CONCAT takes any type and Postgres will not guess one
+		// for a bare parameter.
+		const at = `CAST(:${sep} AS STRING)`;
+		const list = `CONCAT(${at}, REPLACE(REPLACE(LOWER(COALESCE(CAST(${expr} AS STRING), '')), :${padded}, ${at}), :${leading}, ${at}), ${at})`;
+		const parts = items.map((item, i) => {
+			const name = `${marker}_${i}`;
+			params[name] =
+				`%${separator}${escapeLike(item.toLowerCase())}${separator}%`;
+			return `${list} LIKE :${name}`;
+		});
+		return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
+	}
+
+	// A period that moves with the calendar, turned into dates on the day the
+	// query is built. See lib/query/relativeDates.
+	if (filter.op === "within") {
+		const period = parsePeriod(filter.value ?? "");
+		if (!period) {
+			throw new QuerySpecError(
+				`"${filter.value ?? ""}" is not a period, such as last90d or thisquarter`,
+			);
+		}
+		const range = periodRange(period, new Date());
+		params[`${marker}_from`] = range.from;
+		params[`${marker}_until`] = range.until;
+		return `(${expr} >= CAST(:${marker}_from AS TIMESTAMP) AND ${expr} < CAST(:${marker}_until AS TIMESTAMP))`;
 	}
 
 	if (valuelessOperators.has(filter.op)) {

@@ -1,4 +1,9 @@
 import { optionValue } from "./catalog";
+import {
+	defaultSearchFields,
+	parseQuery,
+	smartFieldsOf,
+} from "../query/smartQuery";
 
 // The filters a page carries before anybody touches it.
 //
@@ -22,7 +27,13 @@ export interface FilterClause {
 	op: string;
 	value?: string;
 	values?: string[];
+	// A smart filter's whole query. See lib/query/smartQuery.
+	tree?: unknown;
 }
+
+// The fields of the source a visual reads, which a smart filter's query is
+// read against.
+type SourceFields = Parameters<typeof smartFieldsOf>[0];
 
 const startOfDay = (d: Date) =>
 	new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -87,6 +98,7 @@ export function resolvePreset(
 interface WidgetVisual {
 	visualId: string;
 	visualType: string;
+	sourceKey?: string | null;
 	config: {
 		dimensions?: string[];
 		measures?: string[];
@@ -99,11 +111,43 @@ interface WidgetVisual {
 export function openingFilters(
 	visuals: WidgetVisual[],
 	today: Date,
+	// The source each visual reads. A smart filter's query on open needs it
+	// to know what its words name, and opens on nothing without it.
+	sourceOf?: (visual: WidgetVisual) => SourceFields,
 ): Record<string, FilterClause[]> {
 	const opening: Record<string, FilterClause[]> = {};
 
 	for (const visual of visuals) {
 		const field = visual.config.dimensions?.[0];
+
+		if (visual.visualType === "smartFilter") {
+			const text = optionValue<string>(
+				visual.visualType,
+				visual.config,
+				"defaultQuery",
+			);
+			if (!text?.trim() || !sourceOf) continue;
+			const fields = smartFieldsOf(
+				sourceOf(visual),
+				optionValue<string>(
+					visual.visualType,
+					visual.config,
+					"aliases",
+				) ?? "",
+			);
+			if (fields.length === 0) continue;
+			const searchFields =
+				visual.config.dimensions && visual.config.dimensions.length > 0
+					? visual.config.dimensions
+					: defaultSearchFields(fields);
+			const { query } = parseQuery(text, fields, searchFields);
+			if (query.all.length > 0) {
+				opening[visual.visualId] = [
+					{ field: "", op: "tree", tree: query },
+				];
+			}
+			continue;
+		}
 
 		if (visual.visualType === "dateRangeFilter") {
 			const preset = optionValue<string>(

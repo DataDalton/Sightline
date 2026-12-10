@@ -57,6 +57,7 @@ import {
 } from "../../lib/visuals/shareState";
 import { filterWidgetsOf } from "../../lib/visuals/filterWidgets";
 import { openingFilters } from "../../lib/visuals/pageDefaults";
+import { defaultSearchFields, smartFieldsOf } from "../../lib/query/smartQuery";
 import { FilterBar } from "../visuals/FilterWidgets";
 import { isPageControl, visualByType } from "../../lib/visuals/catalog";
 import { compactRows } from "../../lib/visuals/layout";
@@ -211,8 +212,36 @@ function shareContextOf(
 	report: ReportDetail,
 	page: ReportDetail["pages"][number] | undefined,
 	views: { viewId: string; name: string }[],
+	sources: Record<string, SourceMeta> = {},
 ): ShareContext {
+	// The page's smart filter, whose query travels whole as q.
+	const smart = (page?.visuals ?? []).find(
+		(v) => v.visualType === "smartFilter",
+	);
+	const smartConfig = smart?.config as
+		| { dimensions?: string[]; options?: Record<string, unknown> }
+		| undefined;
+	const smartFields = smart?.sourceKey
+		? smartFieldsOf(
+				sources[smart.sourceKey],
+				typeof smartConfig?.options?.aliases === "string"
+					? smartConfig.options.aliases
+					: "",
+			)
+		: [];
 	return {
+		smart:
+			smart && smartFields.length > 0
+				? {
+						visualId: smart.visualId,
+						fields: smartFields,
+						searchFields:
+							smartConfig?.dimensions &&
+							smartConfig.dimensions.length > 0
+								? smartConfig.dimensions
+								: defaultSearchFields(smartFields),
+					}
+				: null,
 		pages: report.pages.map((p) => ({
 			pageId: p.pageId,
 			title: p.title,
@@ -593,7 +622,7 @@ export default function ReportView({
 				page: page?.pageId,
 				view: activeViewId ?? undefined,
 			},
-			shareContextOf(data.report, page, savedViews),
+			shareContextOf(data.report, page, savedViews, data.sources),
 		);
 
 		const url = new URL(window.location.href);
@@ -747,7 +776,7 @@ export default function ReportView({
 	const shared = arrivedWith
 		? decodeShareParams(
 				arrivedWith,
-				shareContextOf(report, page, savedViews),
+				shareContextOf(report, page, savedViews, sources),
 			)
 		: null;
 
@@ -766,6 +795,7 @@ export default function ReportView({
 		(page?.visuals ?? []).map((v) => ({
 			visualId: v.visualId,
 			visualType: v.visualType,
+			sourceKey: v.sourceKey,
 			config: v.config as {
 				dimensions?: string[];
 				measures?: string[];
@@ -773,6 +803,7 @@ export default function ReportView({
 			},
 		})),
 		new Date(),
+		(v) => (v.sourceKey ? sources[v.sourceKey] : undefined),
 	);
 
 	// Everything a reader had arranged belonged to the page they were on.

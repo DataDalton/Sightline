@@ -311,3 +311,53 @@ test("a board only changes items reading the changed source", () => {
 	assert.deepEqual(value.items[0].visual.config.measures, ["Sales"]);
 	assert.deepEqual(value.items[1].visual.config.measures, ["Revenue"]);
 });
+
+test("a smart filter's query in a saved view follows a rename and a removal", () => {
+	const view = {
+		pageFilters: {
+			smart: [
+				{
+					field: "",
+					op: "tree",
+					tree: {
+						all: [
+							{
+								field: "Region",
+								op: "has_item",
+								values: ["East"],
+							},
+							{
+								any: [
+									{ field: "Margin", op: "gt", value: "0" },
+									{
+										not: {
+											field: "Region",
+											op: "eq",
+											values: ["West"],
+										},
+									},
+								],
+							},
+						],
+					},
+				},
+			],
+		},
+	};
+	const renamed = walkSavedView(view, renaming("Region", "Area")).value;
+	assert.deepEqual(renamed.pageFilters.smart[0].tree, {
+		all: [
+			{ field: "Area", op: "has_item", values: ["East"] },
+			{
+				any: [
+					{ field: "Margin", op: "gt", value: "0" },
+					{ not: { field: "Area", op: "eq", values: ["West"] } },
+				],
+			},
+		],
+	});
+	const removed = walkSavedView(view, removing("Region")).value;
+	assert.deepEqual(removed.pageFilters.smart[0].tree, {
+		all: [{ any: [{ field: "Margin", op: "gt", value: "0" }] }],
+	});
+});

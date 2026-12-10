@@ -49,6 +49,7 @@ interface FieldRow {
 	data_type: string | null;
 	description: string | null;
 	format_hint: string | null;
+	list_separator: string | null;
 	tags: Record<string, string> | null;
 	folder: string | null;
 	sort_order: number;
@@ -110,6 +111,7 @@ function toField(row: FieldRow): SemanticField {
 		dataType: row.data_type,
 		description: row.description,
 		formatHint: (row.format_hint as FormatHint | null) ?? null,
+		listSeparator: row.list_separator,
 		tags: row.tags ?? {},
 		folder: row.folder,
 		sortOrder: row.sort_order,
@@ -155,8 +157,8 @@ export async function loadRegistry(force = false): Promise<void> {
 				sql<FieldRow>(
 					`SELECT field_id, source_key, field_name, display_name, field_kind,
 					        sql_expr, fingerprint->>'expression' AS expression,
-					        data_type, description, format_hint, tags,
-					        folder, sort_order, is_default, status,
+					        data_type, description, format_hint, list_separator,
+					        tags, folder, sort_order, is_default, status,
 					        missing_since::text AS missing_since, renamed_to,
 					        rename_candidate
 					 FROM source_fields

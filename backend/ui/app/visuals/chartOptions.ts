@@ -1339,10 +1339,18 @@ export function buildPie(ctx: ChartContext, donut: boolean) {
 	const selected = activeSelection(ctx, grouped.length);
 	const hasTail = grouped !== ordered;
 	const palette = markPalette(ctx);
+	// Each value keeps one colour whatever its size, taken from its place among
+	// the values in name order, so two pies over the same values match. The
+	// gathered slice takes the colour after them.
+	const named = (hasTail ? grouped.slice(0, -1) : grouped)
+		.map((r) => String(r[field] ?? ""))
+		.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+	const colourAt = new Map(named.map((name, at) => [name, at]));
 
 	const data = grouped.map((r, i) => {
 		const name = String(r[field] ?? "");
 		const tail = hasTail && i === grouped.length - 1;
+		const colourIndex = tail ? named.length : (colourAt.get(name) ?? i);
 		const opacity = tail
 			? selected
 				? dimmedOpacity
@@ -1355,7 +1363,7 @@ export function buildPie(ctx: ChartContext, donut: boolean) {
 			// selects nothing.
 			...(tail ? { tail: true } : {}),
 			itemStyle: {
-				color: palette[i % palette.length],
+				color: palette[colourIndex % palette.length],
 				...(opacity === undefined ? {} : { opacity }),
 			},
 		};

@@ -21,6 +21,7 @@ import { initialQueryForVisual } from "@/lib/query/visualSpec";
 import { getSource } from "@/lib/semantic/registry";
 import { isPageControl } from "@/lib/visuals/catalog";
 import { openingFilters } from "@/lib/visuals/pageDefaults";
+import { asQuery, fieldsOf } from "@/lib/query/smartQuery";
 import { caller, privateJson, readJson } from "../notifications/guard";
 
 // Published reports showing one measure in ways that can disagree. The list comes from
@@ -88,9 +89,14 @@ async function comparable(identity: Identity): Promise<ComparedVisual[]> {
 					visuals.map((visual) => ({
 						visualId: visual.visual_id,
 						visualType: visual.visual_type,
+						sourceKey: visual.source_key,
 						config: visual.config as never,
 					})),
 					today,
+					(visual) =>
+						visual.sourceKey
+							? getSource(visual.sourceKey)
+							: undefined,
 				),
 			).flat(),
 		]),
@@ -104,9 +110,20 @@ async function comparable(identity: Identity): Promise<ComparedVisual[]> {
 		const asList = (value: unknown) =>
 			Array.isArray(value) ? value.map(String) : [];
 		const source = getSource(sourceKey);
+		const onSource = (name: string) =>
+			Boolean(
+				source?.dimensions.some((field) => field.name === name) ||
+				source?.measures.some((field) => field.name === name),
+			);
 		const pageFilters = (openingByPage.get(row.page_id) ?? []).filter(
 			(clause) =>
-				source?.dimensions.some((field) => field.name === clause.field),
+				clause.op === "tree"
+					? (asQuery(clause.tree)?.all ?? [])
+							.flatMap(fieldsOf)
+							.every(onSource)
+					: source?.dimensions.some(
+							(field) => field.name === clause.field,
+						),
 		);
 		return asList(row.config?.measures).map((measure) => ({
 			visualId: row.visual_id,

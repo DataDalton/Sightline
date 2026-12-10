@@ -169,12 +169,14 @@ export async function GET(request: NextRequest) {
 				dataType?: string | null;
 				description?: string | null;
 				formatHint?: string | null;
+				listSeparator?: string | null;
 			}) => ({
 				name: f.name,
 				displayName: f.displayName ?? null,
 				dataType: f.dataType ?? null,
 				description: f.description ?? null,
 				formatHint: f.formatHint ?? null,
+				listSeparator: f.listSeparator ?? null,
 			});
 			const freshness = (await freshnessDetails()).get(source.sourceKey);
 			const lateness = await latenessDetail(source.sourceKey);

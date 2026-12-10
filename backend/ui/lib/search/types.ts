@@ -26,7 +26,14 @@ export type SearchOperator =
 	| "is_not_empty"
 	// The field's highest value in the source, such as its latest year. Asked
 	// of the source as part of the query, so it moves as the data does.
-	| "is_latest";
+	| "is_latest"
+	// One whole item of a field holding several, separated by semicolons,
+	// such as one name among the sales owners of a customer. A
+	// contains would also match a longer name holding this one.
+	| "has_item"
+	// A date inside a period that moves with the calendar, such as the last
+	// 90 days. The value is the period as lib/query/relativeDates spells it.
+	| "within";
 
 export const operatorLabels: Record<SearchOperator, string> = {
 	eq: "=",
@@ -42,6 +49,8 @@ export const operatorLabels: Record<SearchOperator, string> = {
 	is_empty: "is empty",
 	is_not_empty: "is not empty",
 	is_latest: "is the newest",
+	has_item: "includes",
+	within: "within",
 };
 
 // Operators that carry no value, so a filter using one is complete without it.

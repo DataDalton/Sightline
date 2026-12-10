@@ -42,6 +42,9 @@ export function filterWidgetsOf(visuals: PlacedVisual[]): FilterWidget[] {
 
 	for (const visual of visuals) {
 		if (!isFilterVisual(visual.visualType)) continue;
+		// A smart filter holds conditions on any field, written in a link as
+		// one query rather than a parameter per field. See shareState.
+		if (visual.visualType === "smartFilter") continue;
 
 		const dimensions = names(visual.config?.dimensions);
 		const measures = names(visual.config?.measures);

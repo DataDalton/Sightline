@@ -5,6 +5,7 @@ import { sql } from "../data/lakebase";
 import { record } from "../telemetry/usage";
 import { isPageControl } from "../visuals/catalog";
 import { getReport, reportById } from "./reports";
+import { getSource } from "../semantic/registry";
 
 // How a report is read, for the people who maintain it.
 //
@@ -38,6 +39,8 @@ export async function noteReportUse(
 		pageId: string;
 		visualId?: string | null;
 		action?: string | null;
+		// The field a smart filter condition was set on, with action "filter".
+		field?: string | null;
 		sessionId?: string | null;
 	},
 ): Promise<void> {
@@ -63,6 +66,28 @@ export async function noteReportUse(
 
 	const visual = page.visuals.find((v) => v.visualId === input.visualId);
 	if (!visual) throw new UsageError("Not found", 404);
+	// A condition set in a smart filter, kept as the field it was on so the
+	// filter can pin the fields readers of this report reach for. Only a
+	// field of the source the filter reads, so nothing else can be written.
+	if (input.action === "filter") {
+		const sourceKey =
+			visual.sourceKey ?? page.sourceKey ?? report.sourceKey;
+		const source = sourceKey ? getSource(sourceKey) : undefined;
+		const field = input.field ?? "";
+		if (
+			visual.visualType !== "smartFilter" ||
+			!source?.dimensions.some((f) => f.name === field)
+		) {
+			throw new UsageError("Unknown field", 400);
+		}
+		record({
+			...base,
+			eventType: "visual_action",
+			visualId: visual.visualId,
+			action: `filter:${field}`,
+		});
+		return;
+	}
 	if (!visualActions.includes(input.action as VisualAction)) {
 		throw new UsageError("Unknown action", 400);
 	}
@@ -205,4 +230,34 @@ export async function reportUsage(
 				})),
 		),
 	};
+}
+
+// The fields readers of a report set smart filter conditions on most, over the
+// last few months, most used first. Counts only, with nobody named, so anyone
+// who can open the report may read it.
+export async function popularFilterFields(
+	identity: Identity,
+	policy: PolicyClass,
+	input: { reportId: string; visualId: string },
+): Promise<string[]> {
+	const report = await reportById(policy, identity, input.reportId);
+	if (!report) throw new UsageError("Not found", 404);
+	const visual = report.pages
+		.flatMap((p) => p.visuals)
+		.find((v) => v.visualId === input.visualId);
+	if (!visual || visual.visualType !== "smartFilter") {
+		throw new UsageError("Not found", 404);
+	}
+	const rows = await sql<{ field: string }>(
+		`SELECT substring(action FROM 8) AS field
+		 FROM usage_events
+		 WHERE report_id = $1::uuid AND visual_id = $2::uuid
+		   AND event_type = 'visual_action' AND action LIKE 'filter:%'
+		   AND occurred_on > now() - interval '90 days'
+		 GROUP BY 1
+		 ORDER BY count(DISTINCT user_email) DESC, count(*) DESC
+		 LIMIT 6`,
+		[report.reportId, visual.visualId],
+	);
+	return rows.map((r) => r.field);
 }

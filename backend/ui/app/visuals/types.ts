@@ -7,6 +7,10 @@ export interface FieldMeta {
 	displayName?: string | null;
 	dataType: string | null;
 	formatHint: string | null;
+	// What separates the items of a list field. Null reads as a semicolon.
+	listSeparator?: string | null;
+	// Grouping label for field menus, where the source sets one.
+	folder?: string | null;
 	// Description and tags come from Unity Catalog, refreshed from
 	// information_schema, so a tooltip shows the definition maintained next to
 	// the data rather than a copy that drifts.

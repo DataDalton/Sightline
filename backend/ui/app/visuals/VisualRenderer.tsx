@@ -23,6 +23,7 @@ import {
 	ThresholdFilter,
 } from "./FilterWidgets";
 import { useFilterGate, usePageFilters } from "./PageFilters";
+import { SmartFilter } from "./SmartFilter";
 import { VisualFrame, VisualLoading, VisualScopeProvider } from "./VisualFrame";
 import { QualityTile } from "../status/QualityNotice";
 import { LazyBoundary } from "./LazyVisual";
@@ -37,6 +38,7 @@ import { fieldMap, type SourceMeta } from "./types";
 import type { KpiGroup } from "../../lib/visuals/kpiGroups";
 import {
 	isFilterVisual,
+	openSortOf,
 	optionValue,
 	visualByType,
 } from "../../lib/visuals/catalog";
@@ -696,6 +698,29 @@ function VisualBody({
 
 	// Filter widgets render bare, without a frame: they belong to the page
 	// chrome rather than being a panel of their own.
+	// The smart filter takes conditions on any field of its source, so it
+	// is valid with nothing encoded at all.
+	if (visual.visualType === "smartFilter") {
+		const pin = (key: string) =>
+			optionValue<string>(visual.visualType, visual.config, key);
+		return (
+			<SmartFilter
+				visualId={visual.visualId}
+				sourceKey={sourceKey}
+				source={source}
+				searchFields={dimensions}
+				countMeasure={measures[0] ?? null}
+				placeholder={pin("placeholder")}
+				pins={[pin("pin1"), pin("pin2"), pin("pin3")].filter(
+					(p): p is string => typeof p === "string" && p !== "",
+				)}
+				aliases={pin("aliases") ?? ""}
+				reportId={reportId}
+				pageId={pageId}
+			/>
+		);
+	}
+
 	if (isFilterVisual(visual.visualType)) {
 		// A threshold tests a measure, so a control with no dimension is
 		// still valid. Only a control with nothing at all to act on is
@@ -1384,6 +1409,7 @@ function VisualBody({
 							"showTotals",
 						) === true
 					}
+					openSort={openSortOf(visual.visualType, visual.config)}
 					compareTo={comparePeriod}
 					compareField={compareField}
 					density={

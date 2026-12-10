@@ -17,6 +17,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface ValuePages {
 	values: string[];
+	// The count measure beside each value, where one was asked for and the
+	// field is not a list. Same order as values.
+	counts: (number | null)[] | null;
 	// Another page exists. Not the same as loading: a list that has run out
 	// says so by turning this off.
 	more: boolean;
@@ -32,6 +35,7 @@ interface Request {
 	field: string;
 	search: string;
 	filters: unknown[];
+	countMeasure?: string | null;
 }
 
 export function useValuePages(
@@ -39,6 +43,7 @@ export function useValuePages(
 	pageSize = 100,
 ): ValuePages {
 	const [values, setValues] = useState<string[]>([]);
+	const [counts, setCounts] = useState<(number | null)[] | null>(null);
 	const [more, setMore] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -51,6 +56,7 @@ export function useValuePages(
 				f: request.field,
 				q: request.search,
 				fl: request.filters,
+				c: request.countMeasure ?? null,
 			})
 		: null;
 
@@ -83,6 +89,9 @@ export function useValuePages(
 						field: request.field,
 						search: request.search,
 						filters: request.filters,
+						...(request.countMeasure
+							? { countMeasure: request.countMeasure }
+							: {}),
 						limit: pageSize,
 						offset,
 					}),
@@ -95,6 +104,7 @@ export function useValuePages(
 				}
 				const body = (await response.json()) as {
 					values: string[];
+					counts?: (number | null)[];
 					truncated: boolean;
 				};
 
@@ -104,6 +114,13 @@ export function useValuePages(
 
 				setValues((current) =>
 					offset === 0 ? body.values : [...current, ...body.values],
+				);
+				setCounts((current) =>
+					body.counts
+						? offset === 0
+							? body.counts
+							: [...(current ?? []), ...body.counts]
+						: null,
 				);
 				setMore(body.truncated);
 			} catch (err) {
@@ -123,11 +140,13 @@ export function useValuePages(
 	useEffect(() => {
 		if (!key) {
 			setValues([]);
+			setCounts(null);
 			setMore(false);
 			asked.current = { key: null, offset: 0 };
 			return;
 		}
 		setValues([]);
+		setCounts(null);
 		setMore(false);
 		asked.current = { key: null, offset: 0 };
 		void load(0);
@@ -166,5 +185,5 @@ export function useValuePages(
 
 	useEffect(() => () => observer.current?.disconnect(), []);
 
-	return { values, more, loading, error, sentinelRef };
+	return { values, counts, more, loading, error, sentinelRef };
 }

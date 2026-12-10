@@ -13,6 +13,7 @@ import { CheckSetting, unitSeconds, type Unit } from "./CheckSetting";
 import { LateSetting } from "./LateSetting";
 import type { LatenessSetting } from "../../lib/freshness/arrivals";
 import type { LatenessDetail } from "../../lib/freshness/lateness";
+import { listSeparators } from "../../lib/semantic/formatHint";
 import styles from "./Admin.module.css";
 
 // Correcting how a source and its fields are presented.
@@ -35,6 +36,7 @@ interface Field {
 	dataType: string | null;
 	description: string | null;
 	formatHint: string | null;
+	listSeparator: string | null;
 }
 
 interface SourceDetail {
@@ -61,6 +63,7 @@ const formatHints = [
 	{ value: "decimal", label: "Decimal" },
 	{ value: "date", label: "Date" },
 	{ value: "datetime", label: "Date and time" },
+	{ value: "list", label: "List of items" },
 ];
 
 export function EditSourceDialog({
@@ -357,6 +360,61 @@ export function EditSourceDialog({
 													}
 													options={formatHints}
 												/>
+												{/* What splits the items, beside the
+												    hint that says there are items. */}
+												{valueFor(
+													field,
+													"formatHint",
+												) === "list" && (
+													<Select
+														value={
+															valueFor(
+																field,
+																"listSeparator",
+															) || ";"
+														}
+														onChange={(v) =>
+															editField(
+																field.name,
+																{
+																	listSeparator:
+																		v,
+																},
+															)
+														}
+														options={listSeparators.map(
+															(s) => ({
+																value: s.value,
+																label: `Split on ${s.label.toLowerCase()}`,
+															}),
+														)}
+													/>
+												)}
+												{valueFor(
+													field,
+													"formatHint",
+												) === "list" &&
+													(valueFor(
+														field,
+														"listSeparator",
+													) === " " ||
+														valueFor(
+															field,
+															"listSeparator",
+														) === ",") && (
+														<p
+															className={
+																styles.fieldHint
+															}
+														>
+															{valueFor(
+																field,
+																"listSeparator",
+															) === " "
+																? "Every space splits an item, so this suits one word codes only. A name with a space in it is read as two items."
+																: "Every comma splits an item, so a value such as Smith, John is read as two items."}
+														</p>
+													)}
 											</td>
 										</tr>
 									))}

@@ -400,6 +400,7 @@ export function EditorCanvas({
 				visuals.map((v) => ({
 					visualId: v.visualId,
 					visualType: v.visualType,
+					sourceKey: v.sourceKey,
 					config: v.config as {
 						dimensions?: string[];
 						measures?: string[];
@@ -407,8 +408,9 @@ export function EditorCanvas({
 					},
 				})),
 				new Date(),
+				(v) => (v.sourceKey ? sources[v.sourceKey] : undefined),
 			),
-		[visuals],
+		[visuals, sources],
 	);
 
 	// Controls come out of the grid entirely and sit in a strip, in the

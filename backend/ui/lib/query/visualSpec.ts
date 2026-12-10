@@ -1,4 +1,4 @@
-import { isFilterVisual } from "../visuals/catalog";
+import { isFilterVisual, openSortOf } from "../visuals/catalog";
 import type { QueryTransform } from "./transform";
 import type { QueryDistribution } from "./spec";
 
@@ -353,7 +353,16 @@ export function queryForVisual(
 			dimensions,
 			measures,
 			filters,
-			...(ranked ?? { sort: [], limit: gridPageSize }),
+			// In the order the table opens in, the same as the grid asks for.
+			...(ranked ?? {
+				sort: [
+					openSortOf(visualType, {
+						measures,
+						options: inputs.options,
+					}),
+				].filter((s) => s !== null),
+				limit: gridPageSize,
+			}),
 			offset: 0,
 			...(inputs.transforms?.length
 				? { transforms: inputs.transforms }

@@ -63,6 +63,7 @@ import {
 	seriesRows,
 } from "../query/visualSpec";
 import { getSource } from "../semantic/registry";
+import { asQuery, describeQuery, fieldsOf } from "../query/smartQuery";
 import { settings } from "../settings";
 import { isPageControl, optionValue } from "../visuals/catalog";
 import { knownCountries } from "../visuals/countryNames";
@@ -183,12 +184,23 @@ function place(visuals: VisualDefinition[]): Placed[] {
 	return out;
 }
 
+// Every field a smart filter's query reads, so it applies only to visuals
+// whose source has all of them.
+function treeFields(clause: { tree?: unknown }): string[] {
+	return (asQuery(clause.tree)?.all ?? []).flatMap(fieldsOf);
+}
+
 function clauseWords(clause: {
 	field?: unknown;
 	op?: unknown;
 	value?: unknown;
 	values?: unknown;
+	tree?: unknown;
 }): string {
+	if (clause.op === "tree") {
+		const query = asQuery(clause.tree);
+		return query ? describeQuery(query, []) : "";
+	}
 	const values = Array.isArray(clause.values)
 		? clause.values.join(", ")
 		: String(clause.value ?? "");
@@ -756,9 +768,12 @@ export async function readPageForExport(
 			page.visuals.map((visual) => ({
 				visualId: visual.visualId,
 				visualType: visual.visualType,
+				sourceKey: visual.sourceKey,
 				config: visual.config as never,
 			})),
 			new Date(),
+			(visual) =>
+				visual.sourceKey ? getSource(visual.sourceKey) : undefined,
 		),
 	).flat();
 	const opening = (options.filters ??
@@ -818,7 +833,13 @@ export async function readPageForExport(
 			source?.dimensions.map((field) => field.name) ?? [],
 		);
 		const pageFilters = opening.filter((clause) =>
-			dimensionNames.has(clause.field),
+			clause.op === "tree"
+				? treeFields(clause).every(
+						(name) =>
+							dimensionNames.has(name) ||
+							source?.measures.some((f) => f.name === name),
+					)
+				: dimensionNames.has(clause.field),
 		);
 		const hintFor = (field: string) =>
 			(source?.measures.find((f) => f.name === field)?.formatHint ??
