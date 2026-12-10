@@ -318,8 +318,8 @@ test("a hand typed link works", () => {
 test("a smart filter's query travels as q and comes back as the same tree", () => {
 	const fields = withAliases([
 		{
-			name: "Regional Managers",
-			label: "Regional Managers",
+			name: "Account Owners",
+			label: "Account Owners",
 			kind: "text",
 			measure: false,
 			list: true,
@@ -338,7 +338,7 @@ test("a smart filter's query travels as q and comes back as the same tree", () =
 	};
 	const tree = {
 		all: [
-			{ field: "Regional Managers", op: "has_item", values: ["Ann Lee"] },
+			{ field: "Account Owners", op: "has_item", values: ["Ann Lee"] },
 			{ field: "Status", op: "eq", values: ["Open"], negate: true },
 		],
 	};
@@ -346,7 +346,7 @@ test("a smart filter's query travels as q and comes back as the same tree", () =
 		{ filters: { "w-smart": [{ field: "", op: "tree", tree }] } },
 		smartContext,
 	);
-	assert.equal(params.get("q"), 'rm="Ann Lee" -status=Open');
+	assert.equal(params.get("q"), 'ao="Ann Lee" -status=Open');
 	assert.deepEqual(decodeShareParams(params, smartContext)?.filters, {
 		"w-smart": [{ field: "", op: "tree", tree }],
 	});

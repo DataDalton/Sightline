@@ -8,6 +8,28 @@
 	min-height: 0;
 }
 
+/* Pulses the outline of a visual the insights menu sent the reader to. */
+.visual[data-spotlit] {
+	animation: spotlight 0.8s ease-in-out 3;
+}
+
+@keyframes spotlight {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 transparent;
+	}
+	50% {
+		box-shadow: 0 0 0 3px var(--brand);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.visual[data-spotlit] {
+		animation: none;
+		box-shadow: 0 0 0 3px var(--brand);
+	}
+}
+
 .header {
 	display: flex;
 	align-items: center;

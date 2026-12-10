@@ -2,9 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUpdateMarkers } from "../updates/UpdateSurfaces";
-import { withOddMarks, withUpdateMarkers } from "./updateMarkers";
+import {
+	categoryAxisOf,
+	withOddMarks,
+	withUpdateMarkers,
+} from "./updateMarkers";
 import { findOddOnes } from "../../lib/insight/insight";
-import { ForecastTrack, useReportUnusual } from "./InsightParts";
+import {
+	ForecastTrack,
+	showFigureEvent,
+	useReportUnusual,
+	type ShowFigureDetail,
+} from "./InsightParts";
 import { useVisualScope } from "./VisualFrame";
 import { ValueNotesStrip } from "./ValueNotes";
 import dynamic from "next/dynamic";
@@ -209,6 +218,10 @@ const columnPickCharts = new Set(["lineChart", "areaChart"]);
 // a click. Further than this was a drag, such as a brushed range or a panned
 // map, and the release is not a choice of mark.
 const clickSlop = 4;
+
+// How long after the insights menu picks a figure the chart points at it,
+// leaving the smooth scroll to the chart time to settle.
+const figureDelayMs = 500;
 
 // Draws one mark as hovered, with its tooltip, or clears both. The library's
 // own hover state, so it looks the same as a pointer resting on the mark.
@@ -1146,6 +1159,43 @@ export function Chart({
 		}
 		paintFocus(chart, focused);
 	}, [focused, option, container]);
+
+	// A figure picked in the insights menu, drawn as hovered with its tooltip
+	// once the page has scrolled to the chart. The tooltip stays until the
+	// pointer moves over the chart.
+	const markedRef = useRef(marked);
+	markedRef.current = marked;
+	const visualId = scope?.visualId;
+	useEffect(() => {
+		if (!visualId) return;
+		let timer: number | undefined;
+		const onShow = (event: Event) => {
+			const detail = (event as CustomEvent<ShowFigureDetail>).detail;
+			if (detail?.visualId !== visualId) return;
+			const dataIndex =
+				categoryAxisOf(markedRef.current)?.names.indexOf(
+					detail.label,
+				) ?? -1;
+			if (dataIndex < 0) return;
+			window.clearTimeout(timer);
+			timer = window.setTimeout(() => {
+				const chart = chartRef.current;
+				if (!chart) return;
+				chart.dispatchAction({ type: "downplay" });
+				chart.dispatchAction({ type: "highlight", dataIndex });
+				chart.dispatchAction({
+					type: "showTip",
+					seriesIndex: 0,
+					dataIndex,
+				});
+			}, figureDelayMs);
+		};
+		window.addEventListener(showFigureEvent, onShow);
+		return () => {
+			window.removeEventListener(showFigureEvent, onShow);
+			window.clearTimeout(timer);
+		};
+	}, [visualId]);
 
 	// The observer attaches to the element itself rather than on mount.
 	//

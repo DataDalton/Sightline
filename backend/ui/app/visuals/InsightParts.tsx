@@ -293,6 +293,14 @@ const UnusualContext = createContext<{
 // visuals write to, so a new list redraws the button and not every visual on the page.
 const UnusualEntriesContext = createContext<UnusualEntry[]>([]);
 
+// Sent when the insights menu picks a figure, so the chart holding it can
+// point at it.
+export const showFigureEvent = "sightline:show-figure";
+export interface ShowFigureDetail {
+	visualId: string;
+	label: string;
+}
+
 export function useReportUnusual(
 	visualId: string | undefined,
 	title: string | null | undefined,
@@ -346,8 +354,13 @@ const insightsMenuWidth = 460;
 // Figures shown under one chart before the rest fold behind a "show more".
 const perChart = 3;
 
-// Scrolls a visual into view and gives it the focus, so the reader lands on it.
-function goToVisual(visualId: string) {
+// How long a visual's outline pulses after the menu sends the reader to it.
+const spotlightMs = 2400;
+
+// Scrolls a visual into view, gives it the focus and pulses its outline, so
+// the reader sees which chart they landed on. With a figure's label the chart
+// also draws that figure as hovered with its tooltip, through showFigureEvent.
+function goToVisual(visualId: string, label?: string) {
 	const visual = document.querySelector<HTMLElement>(
 		`[data-visual-id="${CSS.escape(visualId)}"]`,
 	);
@@ -355,6 +368,21 @@ function goToVisual(visualId: string) {
 	visual.scrollIntoView({ behavior: "smooth", block: "center" });
 	if (!visual.hasAttribute("tabindex")) visual.setAttribute("tabindex", "-1");
 	visual.focus({ preventScroll: true });
+	// Removed and set again so a second pick restarts the pulse.
+	visual.removeAttribute("data-spotlit");
+	void visual.offsetWidth;
+	visual.setAttribute("data-spotlit", "");
+	window.setTimeout(
+		() => visual.removeAttribute("data-spotlit"),
+		spotlightMs,
+	);
+	if (label !== undefined) {
+		window.dispatchEvent(
+			new CustomEvent<ShowFigureDetail>(showFigureEvent, {
+				detail: { visualId, label },
+			}),
+		);
+	}
 }
 
 function MenuIcon({ path }: { path: string }) {
@@ -587,6 +615,7 @@ export function InsightsMenu({
 														setOpen(false);
 														goToVisual(
 															entry.visualId,
+															entry.label,
 														);
 													}}
 												/>

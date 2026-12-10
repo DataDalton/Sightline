@@ -59,18 +59,16 @@ export function withUpdateMarkers<T>(
 	} as T;
 }
 
-// Marks points that stand out, with the reason as its tooltip. Only where the chart has a
-// category axis to find them on, and on whichever side of the chart that axis is.
-export function withOddMarks<T>(
-	option: T,
-	odd: { label: string; value: number; reason: string }[],
-	color: string,
-): T {
-	const held = option as ChartOption & {
-		yAxis?: { data?: unknown[] } | { data?: unknown[] }[];
-	};
-	if (!held || odd.length === 0 || !Array.isArray(held.series)) return option;
-	if (held.series.length === 0) return option;
+// The category axis's labels as text, and whether that axis runs down the
+// side, as it does on a horizontal bar chart. Undefined without one.
+export function categoryAxisOf(
+	option: unknown,
+): { names: string[]; sideways: boolean } | undefined {
+	const held = option as
+		| { xAxis?: unknown; yAxis?: unknown }
+		| null
+		| undefined;
+	if (!held) return undefined;
 	const axisOf = (axis: unknown) =>
 		(Array.isArray(axis) ? axis[0] : axis) as
 			| { data?: unknown[] }
@@ -78,15 +76,32 @@ export function withOddMarks<T>(
 	const across = axisOf(held.xAxis)?.data;
 	const down = axisOf(held.yAxis)?.data;
 	const sideways = !Array.isArray(across) && Array.isArray(down);
-	const names = (sideways ? down : across) as unknown[] | undefined;
-	if (!Array.isArray(names)) return option;
-	const shown = new Set(
-		names.map((name) =>
+	const names = sideways ? down : across;
+	if (!Array.isArray(names)) return undefined;
+	return {
+		sideways,
+		names: names.map((name) =>
 			typeof name === "object" && name !== null
 				? String((name as { value?: unknown }).value)
 				: String(name),
 		),
-	);
+	};
+}
+
+// Marks points that stand out, with the reason as its tooltip. Only where the chart has a
+// category axis to find them on, and on whichever side of the chart that axis is.
+export function withOddMarks<T>(
+	option: T,
+	odd: { label: string; value: number; reason: string }[],
+	color: string,
+): T {
+	const held = option as ChartOption;
+	if (!held || odd.length === 0 || !Array.isArray(held.series)) return option;
+	if (held.series.length === 0) return option;
+	const axis = categoryAxisOf(option);
+	if (!axis) return option;
+	const { sideways } = axis;
+	const shown = new Set(axis.names);
 	const data = odd
 		.filter((item) => shown.has(item.label))
 		.map((item) => ({
@@ -103,16 +118,18 @@ export function withOddMarks<T>(
 		series: [
 			{
 				...first,
+				// A small pointer just past the mark rather than a dot on
+				// it, so the line or the top of the bar it calls out stays
+				// readable. Above a column or a point, to the right of a
+				// horizontal bar.
 				markPoint: {
-					symbol: "circle",
-					symbolSize: 12,
+					symbol: "triangle",
+					symbolSize: [9, 7],
+					symbolRotate: sideways ? 90 : 180,
+					symbolOffset: sideways ? [10, 0] : [0, -10],
 					z: 20,
 					label: { show: false },
-					itemStyle: {
-						color,
-						borderColor: "#ffffff",
-						borderWidth: 1,
-					},
+					itemStyle: { color, opacity: 0.9 },
 					data,
 				},
 			},
