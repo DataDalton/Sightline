@@ -22,7 +22,6 @@ import {
 	conditionText,
 	defaultSearchFields,
 	describeCondition,
-	describeQuery,
 	emptyQuery,
 	fieldsOf,
 	joinAsAny,
@@ -400,6 +399,7 @@ export function SmartFilter({
 	// --- Typing ---------------------------------------------------------------------------------
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const boxRef = useRef<HTMLDivElement | null>(null);
+	const addRef = useRef<HTMLButtonElement | null>(null);
 	const [text, setText] = useState("");
 	const [caret, setCaret] = useState(0);
 	const [focused, setFocused] = useState(false);
@@ -872,7 +872,9 @@ export function SmartFilter({
 		}
 	};
 
-	// --- Results under the bar -------------------------------------------------------------------
+	// --- Nothing matches ------------------------------------------------------------------------
+	// The page's count under the query is read only to notice when nothing
+	// matches, so the bar can offer the query without each condition.
 	const pageClauses = useMemo(() => othersFor(null), [othersFor]);
 	const [total, setTotal] = useState<{
 		count: number | null;
@@ -959,7 +961,6 @@ export function SmartFilter({
 	const countField = countMeasure
 		? source?.measures.find((m) => m.name === countMeasure)
 		: undefined;
-	const countLabel = countField?.displayName || countMeasure || "";
 	const countHint =
 		(countField?.formatHint as FormatHint | null) ?? "integer";
 
@@ -1218,6 +1219,14 @@ export function SmartFilter({
 							)
 						}
 						onFocus={() => setFocused(true)}
+						// A press in the box while a field's values are open
+						// goes back to the list of everything, rather than
+						// needing a click elsewhere to close them first.
+						onMouseDown={() => {
+							setPicking(null);
+							setMenuOpen(false);
+							setFocused(true);
+						}}
 						onBlur={() => setTimeout(() => setFocused(false), 120)}
 						onKeyDown={onKeyDown}
 					/>
@@ -1233,6 +1242,7 @@ export function SmartFilter({
 				</div>
 
 				<button
+					ref={addRef}
 					type="button"
 					className={styles.addButton}
 					aria-expanded={menuOpen}
@@ -1274,45 +1284,29 @@ export function SmartFilter({
 
 			{problemLine}
 
-			{query.all.length > 0 && (
+			{query.all.length > 0 && total?.empty && (
 				<div className={styles.meta} aria-live="polite">
-					<span className={styles.sentence}>
-						{describeQuery(query, fields)}
+					<span className={styles.empty}>
+						Nothing matches.
+						{rescue.map(({ index, count }) => {
+							const parts = chipParts(query.all[index], fields);
+							return (
+								<button
+									key={index}
+									type="button"
+									className={styles.fix}
+									onClick={() =>
+										setQuery(removeAt(query, index))
+									}
+								>
+									Without {parts.label}: {parts.value}
+									{count !== null
+										? ` there are ${formatValue(count, countHint)}`
+										: " there are results"}
+								</button>
+							);
+						})}
 					</span>
-					{total && countMeasure && total.count !== null && (
-						<span className={styles.total}>
-							{countLabel}{" "}
-							<strong>
-								{formatValue(total.count, countHint)}
-							</strong>
-						</span>
-					)}
-					{total?.empty && (
-						<span className={styles.empty}>
-							Nothing matches.
-							{rescue.map(({ index, count }) => {
-								const parts = chipParts(
-									query.all[index],
-									fields,
-								);
-								return (
-									<button
-										key={index}
-										type="button"
-										className={styles.fix}
-										onClick={() =>
-											setQuery(removeAt(query, index))
-										}
-									>
-										Without {parts.label}: {parts.value}
-										{count !== null
-											? ` there are ${formatValue(count, countHint)}`
-											: " there are results"}
-									</button>
-								);
-							})}
-						</span>
-					)}
 				</div>
 			)}
 
@@ -1365,7 +1359,7 @@ export function SmartFilter({
 
 			{menuOpen && (
 				<Anchored
-					anchor={boxRef.current}
+					anchor={addRef.current}
 					width={320}
 					onClose={() => setMenuOpen(false)}
 					label="Add filter"
@@ -1387,7 +1381,7 @@ export function SmartFilter({
 
 			{picking && (
 				<Anchored
-					anchor={boxRef.current}
+					anchor={inputRef.current?.parentElement ?? null}
 					width={300}
 					onClose={() => setPicking(null)}
 					label={picking.field.label}

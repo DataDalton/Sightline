@@ -337,6 +337,7 @@ export async function syncSourceFields(
 						field.kind,
 						field.expression,
 						field.description,
+						field.dataType,
 					),
 					field.sortOrder,
 					field.kind === "dimension"
@@ -442,6 +443,18 @@ export async function syncSourceFields(
 			],
 		);
 	}
+
+	// A text dimension given a number format from its name, such as currency
+	// on "Sales Rep", goes back to text. Names hold no amount, and no one
+	// chooses a currency format for a column of names.
+	await sql(
+		`UPDATE source_fields
+		 SET format_hint = 'text', modified_on = now()
+		 WHERE source_key = $1 AND field_kind = 'dimension'
+		   AND format_hint IN ('currency', 'percent', 'integer', 'decimal')
+		   AND lower(coalesce(data_type, '')) ~ '^(string|varchar|char|text)'`,
+		[sourceKey],
+	);
 
 	// A dimension whose definition says it holds a list is marked as one,
 	// which is what lets a filter offer its items one at a time and match a

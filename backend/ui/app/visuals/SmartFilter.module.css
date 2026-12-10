@@ -122,21 +122,6 @@
 	color: var(--text-muted);
 }
 
-.sentence {
-	min-width: 0;
-	text-wrap: pretty;
-}
-
-.total {
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-
-.total strong {
-	color: var(--text-primary);
-	font-weight: 600;
-}
-
 .empty {
 	display: inline-flex;
 	flex-wrap: wrap;

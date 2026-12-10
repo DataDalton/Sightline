@@ -51,18 +51,34 @@ export function listSeparatorIn(
 	// not read "Codes" as the separator.
 	const text = description ?? "";
 	const words =
-		/(?:separated|delimited|split) by (?:an? )?([a-z -]+)/i.exec(
+		/(?:separated|delimited|split) by (?:an? )?([a-z ,-]+)/i.exec(
 			text,
 		)?.[1] ?? /([a-z]+)[ -](?:separated|delimited)/i.exec(text)?.[1];
-	if (words) {
+	// A phrase naming a colon or a dash, such as "a space, a colon, and a
+	// space", joins two parts of one label rather than items of a list.
+	if (words && !/\b(?:colon|dash|hyphen|tab)/i.test(words)) {
 		for (const [pattern, separator] of describedSeparators) {
 			if (pattern.test(words)) return separator;
 		}
 	}
+	// concat_ws over separate columns, such as a first and last name, makes
+	// one label. Only one over an array, such as collect_set(rep), is a list.
+	const expr = expression ?? "";
+	const overArray =
+		/\b(?:collect_set|collect_list|array_\w+|sort_array|split)\s*\(/i.test(
+			expr,
+		);
 	const joined =
-		/concat_ws\s*\(\s*'((?:[^'\\]|\\.)*)'/i.exec(expression ?? "") ??
-		/array_join\s*\(.*,\s*'((?:[^'\\]|\\.)*)'\s*\)/i.exec(expression ?? "");
+		(overArray
+			? /concat_ws\s*\(\s*'((?:[^'\\]|\\.)*)'/i.exec(expr)
+			: null) ??
+		/array_join\s*\(.*,\s*'((?:[^'\\]|\\.)*)'\s*\)/i.exec(expr);
 	return joined ? joinedWith(joined[1]) : null;
+}
+
+// Whether a column's type holds text, such as string or varchar(40).
+export function isTextType(dataType?: string | null): boolean {
+	return /^(string|varchar|char|text)\b/i.test((dataType ?? "").trim());
 }
 
 export function holdsList(
@@ -72,25 +88,62 @@ export function holdsList(
 	return listSeparatorIn(description, expression) !== null;
 }
 
-// A display hint so a measure renders as currency rather than a bare number.
-// Inferred from the name, and for a measure from its expression where the name
-// says nothing, since a count is a whole number whatever it is called. A
-// dimension holding a list is marked as one before its name is read, since a
-// list of sales reps is names and not an amount.
+// Column types the warehouse reports, read loosely so decimal(18,2) and
+// timestamp_ntz count as their family.
+const integerType = /^(bigint|int|integer|smallint|tinyint|long|short)\b/i;
+const dateType = /^(date|timestamp)/i;
+const booleanType = /^bool/i;
+
+// A display hint so a figure renders as currency, a percentage, a whole number
+// or a date rather than a bare number.
+//
+// The column's type decides first where it is known, since a name only hints:
+// "Paid Invoices" is a count and "Paid Date" a date, though both say paid. A
+// dimension holding a list is marked as one before anything else, and a
+// dimension stored as text is never given a number format from its name, since
+// "Sales Rep" holds names. An identifier such as "Payment ID" is text whatever
+// its type, so it reads without thousands separators. After the type, the name
+// decides, and for a measure the expression, since a count is a whole number
+// whatever it is called.
 export function formatHintFor(
 	name: string,
 	kind: "dimension" | "measure",
 	expression?: string | null,
 	description?: string | null,
+	dataType?: string | null,
 ): string {
 	if (kind === "dimension" && holdsList(description, expression)) {
 		return "list";
 	}
 	const n = name.toLowerCase();
-	if (n.endsWith(" pct") || n.includes("percent") || n.includes(" rate"))
-		return "percent";
+	const type = (dataType ?? "").trim();
+	const datedName = n.includes("date") || n.endsWith(" start");
+	const percentName =
+		/\bpct\b/.test(n) || n.includes("percent") || n.includes(" rate");
+
+	if (dateType.test(type)) return "date";
+	if (booleanType.test(type)) return "text";
+	if (kind === "dimension") {
+		if (isTextType(type)) return datedName ? "date" : "text";
+		if (/\b(id|number|code|key|year|tier|level|rank)$/.test(n))
+			return "text";
+	}
+	if (percentName) return "percent";
+	if (/\bratio\b/.test(n)) return "decimal";
+	if (kind === "measure" && integerType.test(type)) return "integer";
+	// A quantity of units or items, but not "business units", which names
+	// the grouping a figure is split by.
+	// An average of a quantity keeps its fraction.
+	const averaged = /\b(mean|median|average|avg)\b/.test(n);
+	const counted =
+		!averaged &&
+		(/\bcount\b/.test(n) ||
+			/(?<!business )\bunits\b/.test(n) ||
+			/\b(quantity|qty)\b/.test(n));
+	if (counted) return "integer";
+
 	if (
-		n.includes("sales") ||
+		/\bsales?\b/.test(n) ||
 		n.includes("amount") ||
 		n.includes("revenue") ||
 		n.includes("due") ||
@@ -99,13 +152,16 @@ export function formatHintFor(
 		n.includes("cost") ||
 		n.includes("margin") ||
 		n.includes("freight") ||
-		n.includes("exposure")
+		n.includes("exposure") ||
+		n.includes("billed") ||
+		n.includes("credit") ||
+		n.includes("rebill") ||
+		n.includes("accru") ||
+		/\bar\b/.test(n)
 	)
 		return "currency";
-	if (n.includes("count") || n.includes("units")) return "integer";
 	if (kind === "measure" && /^\s*count\s*\(/i.test(expression ?? ""))
 		return "integer";
-	if (kind === "dimension" && (n.includes("date") || n.endsWith(" start")))
-		return "date";
+	if (kind === "dimension" && datedName) return "date";
 	return kind === "measure" ? "decimal" : "text";
 }

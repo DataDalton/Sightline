@@ -87,3 +87,19 @@ test("a control that cannot be folded returns nothing", () => {
 		null,
 	);
 });
+
+test("a toggle that opened on carries its condition, and a blank filter its field", () => {
+	const visuals = [
+		control("flag", "toggleFilter", ["Is Open"], 0, {
+			defaultOn: true,
+			onValue: "Y",
+		}),
+		control("blank", "presenceFilter", ["Owner"], 3),
+	];
+	const merged = mergeIntoSmartFilter(visuals, "flag", () => "new");
+	assert.ok(merged);
+	assert.deepEqual(merged.removed, ["flag", "blank"]);
+	assert.equal(merged.smart.config.options?.pin1, "Is Open");
+	assert.equal(merged.smart.config.options?.pin2, "Owner");
+	assert.equal(merged.smart.config.options?.defaultQuery, "isOpen=Y");
+});

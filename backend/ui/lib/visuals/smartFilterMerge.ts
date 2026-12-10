@@ -9,6 +9,8 @@ import { fieldKey, writeValue } from "../query/smartQuery";
 //   dropdowns and filter groups become pinned fields, up to the three pin
 //   slots, and their values selected on open become the query applied on open
 //   a search box's fields become the fields plain words search
+//   a flag toggle and a blank filter become pinned fields too, and a toggle
+//   that opened switched on becomes a condition applied on open
 //   a bulk value filter or a numeric range leaves only its field behind, since
 //   either can be written as a condition in the box
 //
@@ -21,6 +23,8 @@ export const mergeableFilterTypes = new Set([
 	"searchFilter",
 	"bulkFilter",
 	"numericRangeFilter",
+	"toggleFilter",
+	"presenceFilter",
 ]);
 
 interface Rect {
@@ -161,6 +165,19 @@ export function mergeIntoSmartFilter<V extends MergeVisual>(
 			}
 			case "filterBar":
 				for (const field of dimensions) pin(field);
+				break;
+			case "toggleFilter": {
+				const field = dimensions[0];
+				if (!field) break;
+				pin(field);
+				if (control.config.options?.defaultOn === true) {
+					const on = text(control.config.options?.onValue) || "true";
+					conditions.push(`${fieldKey(field)}=${writeValue(on)}`);
+				}
+				break;
+			}
+			case "presenceFilter":
+				if (dimensions[0]) pin(dimensions[0]);
 				break;
 			default:
 				break;
