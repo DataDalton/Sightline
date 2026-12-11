@@ -33,14 +33,64 @@ interface PickerProps {
 	close: () => void;
 }
 
-// A measure is an amount, so it is cut with a comparison. A dimension is
-// something readers pick from, a year or a tier as much as a name, so it
-// lists its values even when the column holds numbers. Typed comparisons
-// such as periodYear>=2024 still work on a number dimension.
+// A measure is an amount, so it is cut with a comparison. A dimension holding
+// numbers, such as a year or a tier, is usually picked from, and sometimes
+// cut, so it offers both and opens on its values.
 export function SmartFilterPicker(props: PickerProps) {
 	if (props.field.measure) return <NumberPicker {...props} />;
 	if (props.field.kind === "date") return <DatePickerPanel {...props} />;
+	if (props.field.kind === "number")
+		return <NumberDimensionPicker {...props} />;
 	return <ValuePicker {...props} />;
+}
+
+// Whether a condition is a comparison rather than a list of values.
+function isComparison(node: Node | null): boolean {
+	if (!node) return false;
+	if (isLeaf(node)) return ["gt", "gte", "lt", "lte"].includes(node.op);
+	return "all" in node && readBounds(node).bound === "between";
+}
+
+function NumberDimensionPicker(props: PickerProps) {
+	const [mode, setMode] = useState<"values" | "compare">(
+		isComparison(props.node) ? "compare" : "values",
+	);
+	return (
+		<div className={styles.pickerStack}>
+			<div className={styles.pickerTabs} role="tablist">
+				{(
+					[
+						["values", "Pick values"],
+						["compare", "Compare"],
+					] as const
+				).map(([value, label]) => (
+					<button
+						key={value}
+						type="button"
+						role="tab"
+						aria-selected={mode === value}
+						className={`${styles.pickerTab} ${
+							mode === value ? styles.pickerTabOn : ""
+						}`}
+						onClick={() => setMode(value)}
+					>
+						{label}
+					</button>
+				))}
+			</div>
+			{mode === "values" ? (
+				<ValuePicker
+					{...props}
+					node={isComparison(props.node) ? null : props.node}
+				/>
+			) : (
+				<NumberPicker
+					{...props}
+					node={isComparison(props.node) ? props.node : null}
+				/>
+			)}
+		</div>
+	);
 }
 
 const Tick = () => (

@@ -327,6 +327,42 @@
 	color: var(--text-muted);
 }
 
+/* Two ways to set a number dimension, values or a comparison. */
+.pickerTabs {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--radius-md);
+	background: var(--surface-sunken, var(--state-hover));
+}
+
+.pickerTab {
+	padding: 5px var(--space-2);
+	border-radius: calc(var(--radius-md) - 2px);
+	background: transparent;
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.pickerTab:hover {
+	color: var(--text-primary);
+}
+
+.pickerTab:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
+.pickerTabOn,
+.pickerTabOn:hover {
+	background: var(--surface-raised);
+	color: var(--text-primary);
+	box-shadow: var(--shadow-sm);
+}
+
 .pickerRow {
 	display: flex;
 	align-items: center;
