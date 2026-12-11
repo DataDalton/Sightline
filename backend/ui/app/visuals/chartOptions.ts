@@ -888,6 +888,45 @@ function forecastLayer(
 	};
 }
 
+// A measure this many times smaller than the largest on the chart is drawn
+// against a right-hand axis of its own, since on a shared axis it would sit
+// flat along the bottom.
+const autoRightRatio = 20;
+
+// The measures moved to a right-hand axis without the author asking. Only on
+// an upright, unstacked chart of two or more measures where the author set no
+// axis for any series, so an author's choice is never overridden.
+function autoRightAxis(
+	ctx: ChartContext,
+	kind: "bar" | "line" | "area" | "scatter" | "combo" | "stacked100",
+	orientation: "vertical" | "horizontal",
+): Set<string> {
+	const none = new Set<string>();
+	const { measures, rows, style } = ctx;
+	if (orientation !== "vertical" || measures.length < 2) return none;
+	if (kind === "scatter" || kind === "stacked100") return none;
+	const entries = style?.series ?? [];
+	if (entries.some((entry) => entry.axis !== undefined)) return none;
+	if (measures.some((m, i) => styleForMeasure(style, m, i).stack)) {
+		return none;
+	}
+	const peaks = measures.map((measure) =>
+		rows.reduce(
+			(most, row) =>
+				Math.max(most, Math.abs(toNumber(row[measure]) ?? 0)),
+			0,
+		),
+	);
+	const top = Math.max(...peaks);
+	if (top <= 0) return none;
+	const right = new Set<string>();
+	measures.forEach((measure, index) => {
+		const peak = peaks[index];
+		if (peak > 0 && peak * autoRightRatio <= top) right.add(measure);
+	});
+	return right;
+}
+
 export function buildCartesian(
 	input: ChartContext,
 	kind: "bar" | "line" | "area" | "scatter" | "combo" | "stacked100",
@@ -908,11 +947,18 @@ export function buildCartesian(
 	const axisField = dimensions[0];
 	const rows = ctx.rows;
 	const categories = rows.map((r) => String(r[axisField] ?? ""));
-	const primaryHint = ctx.hintFor(measures[0]);
-
-	const usesRightAxis = measures.some(
-		(m, i) => styleForMeasure(style, m, i).axis === "right",
+	const autoRight = autoRightAxis(ctx, kind, orientation);
+	const onRight = (measure: string, index: number) =>
+		styleForMeasure(style, measure, index).axis === "right" ||
+		autoRight.has(measure);
+	const usesRightAxis = measures.some(onRight);
+	// Each axis reads in the format of the measures drawn against it.
+	const primaryHint = ctx.hintFor(
+		measures.find((m, i) => !onRight(m, i)) ?? measures[0],
 	);
+	const rightHint =
+		(style?.rightAxis?.format as FormatHint | undefined) ??
+		ctx.hintFor(measures.find((m, i) => onRight(m, i)) ?? measures[0]);
 
 	// A 100% stacked chart normalises each category to its own total, which is
 	// what makes it a composition rather than a comparison.
@@ -1049,7 +1095,7 @@ export function buildCartesian(
 			yAxisIndex:
 				orientation === "horizontal"
 					? 0
-					: s.axis === "right" && usesRightAxis
+					: usesRightAxis && onRight(measure, index)
 						? 1
 						: 0,
 			smooth: s.smooth ?? false,
@@ -1190,12 +1236,7 @@ export function buildCartesian(
 								axisLabel: {
 									color: colors.axis,
 									formatter: (v: number) =>
-										formatCompact(
-											v,
-											(style?.rightAxis
-												?.format as FormatHint) ??
-												"decimal",
-										),
+										formatCompact(v, rightHint),
 								},
 								splitLine: { show: false },
 							},

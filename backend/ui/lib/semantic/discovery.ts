@@ -29,6 +29,8 @@ export interface CatalogObject {
 	comment: string | null;
 	// True when a source already points at this object.
 	registered: boolean;
+	// When the object was created, where the catalog records it.
+	createdOn: Date | null;
 }
 
 function text(value: unknown): string {
@@ -78,7 +80,7 @@ export async function listObjects(
 ): Promise<CatalogObject[]> {
 	const rows = await runCatalogQuery(
 		identity,
-		`SELECT table_name, table_type, comment
+		`SELECT table_name, table_type, comment, created
 		 FROM ${quoted(catalog)}.information_schema.tables
 		 WHERE table_schema = :schema
 		 ORDER BY table_name`,
@@ -103,8 +105,15 @@ export async function listObjects(
 			kind: type.includes("METRIC") ? "metric_view" : "table",
 			comment: row.comment ? text(row.comment) : null,
 			registered: taken.has(name),
+			createdOn: createdOf(row.created),
 		};
 	});
+}
+
+function createdOf(value: unknown): Date | null {
+	if (value === null || value === undefined || value === "") return null;
+	const date = new Date(value as string);
+	return Number.isNaN(date.getTime()) ? null : date;
 }
 
 // A key is used in a report definition and in a cache key, so it is derived

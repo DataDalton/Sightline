@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	countMeasureOf,
+	opensWithDateWindow,
 	isSeparateFilterControl,
 	smartFilterFor,
 } from "./smartFilterDefaults";
@@ -39,4 +40,24 @@ test("an automated smart filter names no search fields and no pins", () => {
 	assert.deepEqual(smart.dimensions, []);
 	assert.deepEqual(smart.measures, ["Order Count"]);
 	assert.deepEqual(smartFilterFor([]).measures, []);
+});
+
+test("a page opens on a date window from a preset or a period in the query", () => {
+	const smart = (defaultQuery: string) => ({
+		visualType: "smartFilter",
+		config: { options: { defaultQuery } },
+	});
+	assert.equal(opensWithDateWindow([smart("orderDate:last12m")]), true);
+	assert.equal(opensWithDateWindow([smart("(orderDate:ytd | x=1)")]), true);
+	assert.equal(opensWithDateWindow([smart("status=Open")]), false);
+	assert.equal(
+		opensWithDateWindow([
+			{
+				visualType: "dateRangeFilter",
+				config: { options: { defaultPreset: "30d" } },
+			},
+		]),
+		true,
+	);
+	assert.equal(opensWithDateWindow([]), false);
 });

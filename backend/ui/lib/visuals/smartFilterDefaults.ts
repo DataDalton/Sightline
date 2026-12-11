@@ -1,4 +1,5 @@
 import { mergeableFilterTypes } from "./smartFilterMerge";
+import { parsePeriod } from "../query/relativeDates";
 
 // What automation puts on a page for filtering. One smart filter per page
 // already offers every field of its dataset, so the assistant and the
@@ -10,7 +11,32 @@ import { mergeableFilterTypes } from "./smartFilterMerge";
 // threshold control change what a chart shows rather than filtering a field,
 // so they stay available.
 export function isSeparateFilterControl(type: string): boolean {
-	return mergeableFilterTypes.has(type) || type === "dateRangeFilter";
+	return mergeableFilterTypes.has(type);
+}
+
+interface PageControlLike {
+	visualType: string;
+	config: { options?: Record<string, unknown> };
+}
+
+// Whether a page opens on a date window, from a date range's preset or a
+// period in the smart filter's opening query. Settings that compare with an
+// earlier period only have something to move when it does.
+export function opensWithDateWindow(visuals: PageControlLike[]): boolean {
+	return visuals.some((visual) => {
+		const options = visual.config.options ?? {};
+		if (visual.visualType === "dateRangeFilter") {
+			return Boolean(options.defaultPreset);
+		}
+		if (visual.visualType !== "smartFilter") return false;
+		const query =
+			typeof options.defaultQuery === "string"
+				? options.defaultQuery
+				: "";
+		return [...query.matchAll(/[:=]([^\s()]+)/g)].some(
+			(match) => parsePeriod(match[1]) !== null,
+		);
+	});
 }
 
 interface MeasureLike {

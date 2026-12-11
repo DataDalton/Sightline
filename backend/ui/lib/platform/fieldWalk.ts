@@ -1,4 +1,5 @@
 import { visualCatalog } from "../visuals/catalog";
+import { renameFieldInAliases, renameFieldInQuery } from "../query/smartQuery";
 
 // One walk over every place a stored item names a field, used three ways: to
 // list the names, to rename one, and to remove one.
@@ -19,7 +20,19 @@ import { visualCatalog } from "../visuals/catalog";
 
 export const dropField: unique symbol = Symbol("dropField");
 
-export type FieldVisit = (name: string) => string | typeof dropField | null;
+export type FieldVisit = ((
+	name: string,
+) => string | typeof dropField | null) & {
+	// The one field a rename or removal acts on. Text that names fields in
+	// its own shorthand, such as a smart filter's opening query, is rewritten
+	// only when this is known.
+	field?: string;
+};
+
+// Smart filter settings held as text: the opening query, and the short names
+// readers can type for fields.
+const queryOptionKeys = new Set(["defaultQuery"]);
+const aliasOptionKeys = new Set(["aliases"]);
 
 export interface Walked<T> {
 	value: T;
@@ -220,6 +233,19 @@ function walkOptions(value: unknown, visit: FieldVisit): unknown {
 			const seen = visitName(setting, visit);
 			if (seen === dropField) delete options[key];
 			else if (seen !== null) options[key] = seen;
+		} else if (
+			(queryOptionKeys.has(key) || aliasOptionKeys.has(key)) &&
+			typeof setting === "string" &&
+			visit.field
+		) {
+			const outcome = visit(visit.field);
+			if (outcome === null) continue;
+			const to = outcome === dropField ? null : outcome;
+			const next = queryOptionKeys.has(key)
+				? renameFieldInQuery(setting, visit.field, to)
+				: renameFieldInAliases(setting, visit.field, to);
+			if (next) options[key] = next;
+			else delete options[key];
 		} else if (fieldListOptionKeys.has(key)) {
 			options[key] = walkList(setting, visit);
 		} else if (measureKeyedOptionKeys.has(key)) {
@@ -314,6 +340,7 @@ export function walkVisual<T>(config: T, visit: FieldVisit): Walked<T> {
 	// named, and their names are never fields of the source.
 	const reach: FieldVisit = (name) =>
 		lost.has(name) ? dropField : visit(name);
+	reach.field = visit.field;
 
 	for (const key of ["dimensions", "measures", ...overlayListKeys]) {
 		if (key in next) next[key] = walkList(next[key], reach);
@@ -524,6 +551,7 @@ export function walkSheet<T>(definition: T, visit: FieldVisit): Walked<T> {
 	const lostIds = new Set<string>();
 	const reach: FieldVisit = (name) =>
 		lost.has(name) ? dropField : visit(name);
+	reach.field = visit.field;
 	if (Array.isArray(next.formulas)) {
 		// Repeated until nothing more goes, since a formula reading a removed
 		// formula's result cannot be worked out either.
@@ -655,10 +683,14 @@ export function namesIn(walk: (visit: FieldVisit) => unknown): string[] {
 
 // A visit that renames one field and keeps every other.
 export function renaming(from: string, to: string): FieldVisit {
-	return (name) => (name === from ? to : null);
+	const visit: FieldVisit = (name) => (name === from ? to : null);
+	visit.field = from;
+	return visit;
 }
 
 // A visit that removes one field and keeps every other.
 export function removing(field: string): FieldVisit {
-	return (name) => (name === field ? dropField : null);
+	const visit: FieldVisit = (name) => (name === field ? dropField : null);
+	visit.field = field;
+	return visit;
 }

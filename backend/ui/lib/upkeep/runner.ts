@@ -224,13 +224,54 @@ async function findRemovals(): Promise<void> {
 	);
 }
 
+// The schemas to watch and, for each, the time before which a table is left
+// alone. Schemas an administrator listed are watched in full. Without a list,
+// every schema that already holds a registered source is watched, counting
+// only tables created after watching began.
+async function schemasToWatch(
+	listed: string[],
+): Promise<{ catalog: string; schema: string; since: Date | null }[]> {
+	if (listed.length > 0) {
+		return listed.flatMap((entry) => {
+			const [catalog, schema] = entry.split(".");
+			return catalog && schema ? [{ catalog, schema, since: null }] : [];
+		});
+	}
+	await sql(
+		`INSERT INTO upkeep_watched_schemas (catalog_name, schema_name)
+		 SELECT DISTINCT catalog_name, schema_name FROM data_sources
+		 WHERE is_active
+		 ON CONFLICT DO NOTHING`,
+	);
+	const rows = await sql<{
+		catalog_name: string;
+		schema_name: string;
+		watched_since: Date;
+	}>(
+		`SELECT w.catalog_name, w.schema_name, w.watched_since
+		 FROM upkeep_watched_schemas w
+		 WHERE EXISTS (
+			SELECT 1 FROM data_sources d
+			WHERE d.is_active
+			  AND d.catalog_name = w.catalog_name
+			  AND d.schema_name = w.schema_name)
+		 ORDER BY 1, 2`,
+	);
+	return rows.map((row) => ({
+		catalog: row.catalog_name,
+		schema: row.schema_name,
+		since: new Date(row.watched_since),
+	}));
+}
+
 // New tables and views in the watched schemas, registered as sources.
 async function watchSchemas(): Promise<void> {
 	const held = settings();
 	if (!held.upkeepNewSources) return;
-	for (const entry of held.upkeepWatchedSchemas) {
-		const [catalog, schema] = entry.split(".");
-		if (!catalog || !schema) continue;
+	for (const { catalog, schema, since } of await schemasToWatch(
+		held.upkeepWatchedSchemas,
+	)) {
+		const entry = `${catalog}.${schema}`;
 		const objects = await listObjects(
 			assistantIdentity(),
 			catalog,
@@ -241,6 +282,11 @@ async function watchSchemas(): Promise<void> {
 		});
 		for (const object of objects) {
 			if (object.registered) continue;
+			// A table older than the watch, or one whose age is unknown, was
+			// there when sources were chosen and is left to an administrator.
+			if (since && (!object.createdOn || object.createdOn <= since)) {
+				continue;
+			}
 			const sourceKey = sourceKeyFor(schema, object.name);
 			try {
 				await registerSource(assistantIdentity(), {

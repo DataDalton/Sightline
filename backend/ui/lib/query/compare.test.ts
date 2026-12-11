@@ -207,3 +207,49 @@ test("an empty exclusive window has no period before it", () => {
 	);
 	assert.equal(shifted, null);
 });
+
+test("a period set in a smart filter is moved like a date range", () => {
+	const today = new Date(Date.UTC(2026, 5, 15));
+	const filters = [
+		{
+			field: "",
+			op: "tree",
+			tree: {
+				all: [
+					{ field: "Order Date", op: "within", value: "thismonth" },
+					{ field: "Region", op: "eq", values: ["North"] },
+				],
+			},
+		},
+	] as unknown as DateClause[];
+	const shifted = shiftDateFilters(filters, "Order Date", "year", today);
+	assert.ok(shifted);
+	assert.deepEqual(shifted.slice(1), [
+		{ field: "Order Date", op: "gte", value: "2025-06-01" },
+		{ field: "Order Date", op: "lt", value: "2025-07-01" },
+	]);
+	const kept = shifted[0] as unknown as { tree: { all: unknown[] } };
+	assert.deepEqual(kept.tree.all, [
+		{ field: "Region", op: "eq", values: ["North"] },
+	]);
+});
+
+test("a date under OR in a smart filter is left alone", () => {
+	const filters = [
+		{
+			field: "",
+			op: "tree",
+			tree: {
+				all: [
+					{
+						any: [
+							{ field: "Order Date", op: "within", value: "ytd" },
+							{ field: "Region", op: "eq", values: ["North"] },
+						],
+					},
+				],
+			},
+		},
+	] as unknown as DateClause[];
+	assert.equal(shiftDateFilters(filters, "Order Date", "year"), null);
+});

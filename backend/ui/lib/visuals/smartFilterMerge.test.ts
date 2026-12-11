@@ -33,7 +33,7 @@ test("controls on one source fold into a new smart filter", () => {
 			placeholder: "Search customers",
 		}),
 		control("group", "filterBar", ["Status", "Stage"], 9),
-		control("dates", "dateRangeFilter", ["Order Date"], 0),
+		control("by", "dimensionSwitch", ["Region"], 0),
 		control("other", "dropdownFilter", ["Region"], 0, {}, "returns"),
 	];
 
@@ -81,10 +81,30 @@ test("an existing smart filter keeps its settings and gains the rest", () => {
 });
 
 test("a control that cannot be folded returns nothing", () => {
-	const visuals = [control("dates", "dateRangeFilter", ["Order Date"], 0)];
+	const visuals = [control("by", "dimensionSwitch", ["Region"], 0)];
 	assert.equal(
-		mergeIntoSmartFilter(visuals, "dates", () => "x"),
+		mergeIntoSmartFilter(visuals, "by", () => "x"),
 		null,
+	);
+});
+
+test("a date range becomes a pinned field and its preset a period", () => {
+	const visuals = [
+		control("dates", "dateRangeFilter", ["Order Date"], 0, {
+			defaultPreset: "12m",
+		}),
+		control("ytd", "dateRangeFilter", ["Ship Date"], 3, {
+			defaultPreset: "YTD",
+		}),
+	];
+	const merged = mergeIntoSmartFilter(visuals, "dates", () => "new");
+	assert.ok(merged);
+	assert.deepEqual(merged.removed, ["dates", "ytd"]);
+	assert.equal(merged.smart.config.options?.pin1, "Order Date");
+	assert.equal(merged.smart.config.options?.pin2, "Ship Date");
+	assert.equal(
+		merged.smart.config.options?.defaultQuery,
+		"orderDate:last12m shipDate:ytd",
 	);
 });
 

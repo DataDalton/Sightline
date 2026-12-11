@@ -308,3 +308,46 @@ test("a value keeps its slice colour whatever its size", () => {
 		colourOf(largerFirst, "small"),
 	);
 });
+
+test("a measure far smaller than the rest gets a right-hand axis of its own", () => {
+	const twoScales: ChartContext = {
+		...base,
+		hintFor: (measure: string) =>
+			measure === "Sales" ? "currency" : "integer",
+		measures: ["Procedures", "Sales"],
+		rows: [
+			{ name: "Jan", Procedures: 900, Sales: 120_000_000 },
+			{ name: "Feb", Procedures: 1100, Sales: 150_000_000 },
+		],
+	};
+	const option: Option = buildCartesian(twoScales, "combo");
+	assert.ok(Array.isArray(option.yAxis));
+	const byName = new Map(
+		option.series.map((s: { name: string; yAxisIndex: number }) => [
+			s.name,
+			s.yAxisIndex,
+		]),
+	);
+	assert.equal(byName.get("Procedures"), 1);
+	assert.equal(byName.get("Sales"), 0);
+	// The left axis reads as money, the measure drawn against it.
+	assert.match(option.yAxis[0].axisLabel.formatter(150_000_000), /\$/);
+
+	const close: Option = buildCartesian(
+		{
+			...twoScales,
+			rows: [{ name: "Jan", Procedures: 50, Sales: 400 }],
+		},
+		"combo",
+	);
+	assert.equal(Array.isArray(close.yAxis), false);
+
+	const chosen: Option = buildCartesian(
+		{
+			...twoScales,
+			style: { series: [{ measure: "Sales", axis: "left" }] },
+		},
+		"combo",
+	);
+	assert.equal(Array.isArray(chosen.yAxis), false);
+});

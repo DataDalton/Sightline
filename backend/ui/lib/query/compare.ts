@@ -1,3 +1,5 @@
+import { parsePeriod, periodRange } from "./relativeDates";
+
 // Asking the same question about an earlier period.
 //
 // Almost every question a report exists to answer is a comparison. Nothing here
@@ -102,10 +104,12 @@ function daysBetween(from: string, to: string): number | null {
 // zero would be read as a fact about the business rather than about the filter
 // state.
 export function shiftDateFilters(
-	filters: DateClause[],
+	given: DateClause[],
 	dateField: string,
 	period: ComparePeriod,
+	today: Date = new Date(),
 ): DateClause[] | null {
+	const filters = liftSmartDates(given, dateField, today);
 	const from = filters.find(
 		(f) => f.field === dateField && (f.op === "gte" || f.op === "gt"),
 	);
@@ -153,6 +157,68 @@ export function shiftDateFilters(
 		const value = moved.get(clause);
 		return value === undefined ? clause : { ...clause, value };
 	});
+}
+
+const boundOps = new Set(["gte", "gt", "lte", "lt"]);
+
+// A smart filter holds its conditions as one tree clause, so a date window
+// set there is invisible to the shift above. Conditions on the date field
+// that every row must meet, the ones joined by AND at the top of the tree,
+// are lifted out as plain clauses, with a period such as last12m turned into
+// its dates as the query builder turns it. The tree keeps the rest. A date
+// condition under OR or NOT is left where it is, since moving it alone would
+// change what the question asks.
+export function liftSmartDates(
+	filters: DateClause[],
+	dateField: string,
+	today: Date,
+): DateClause[] {
+	const out: DateClause[] = [];
+	for (const clause of filters) {
+		const tree = (clause as { tree?: unknown }).tree as
+			| { all?: unknown[] }
+			| undefined;
+		if (clause.op !== "tree" || !Array.isArray(tree?.all)) {
+			out.push(clause);
+			continue;
+		}
+		const kept: unknown[] = [];
+		const lifted: DateClause[] = [];
+		for (const node of tree.all) {
+			const leaf = node as Partial<DateClause>;
+			if (leaf?.field !== dateField || typeof leaf.op !== "string") {
+				kept.push(node);
+			} else if (boundOps.has(leaf.op) && leaf.value) {
+				lifted.push({
+					field: dateField,
+					op: leaf.op,
+					value: leaf.value,
+				});
+			} else if (leaf.op === "within") {
+				const parsed = parsePeriod(leaf.value ?? "");
+				if (!parsed) {
+					kept.push(node);
+					continue;
+				}
+				const range = periodRange(parsed, today);
+				lifted.push(
+					{ field: dateField, op: "gte", value: range.from },
+					{ field: dateField, op: "lt", value: range.until },
+				);
+			} else {
+				kept.push(node);
+			}
+		}
+		if (lifted.length === 0) {
+			out.push(clause);
+			continue;
+		}
+		if (kept.length > 0) {
+			out.push({ ...clause, tree: { ...tree, all: kept } } as DateClause);
+		}
+		out.push(...lifted);
+	}
+	return out;
 }
 
 // The change between two figures, as a fraction.

@@ -361,3 +361,29 @@ test("a smart filter's query in a saved view follows a rename and a removal", ()
 		all: [{ any: [{ field: "Margin", op: "gt", value: "0" }] }],
 	});
 });
+
+test("a smart filter's opening query and short names follow a rename", () => {
+	const smart = {
+		dimensions: [],
+		measures: [],
+		options: {
+			pin1: "Sales Owner",
+			defaultQuery: 'salesOwner="Ann Lee" -status=Open year:newest',
+			aliases: "so=Sales Owner, st=Status",
+		},
+	};
+	const renamed = walkVisual(smart, renaming("Sales Owner", "Account Owner"));
+	assert.equal(renamed.changed, true);
+	const options = (renamed.value as typeof smart).options;
+	assert.equal(options.pin1, "Account Owner");
+	assert.equal(
+		options.defaultQuery,
+		'accountOwner="Ann Lee" -status=Open year:newest',
+	);
+	assert.equal(options.aliases, "so=Account Owner, st=Status");
+
+	const removed = walkVisual(smart, removing("Status"));
+	const left = (removed.value as typeof smart).options;
+	assert.equal(left.defaultQuery, 'salesOwner="Ann Lee" year:newest');
+	assert.equal(left.aliases, "so=Sales Owner");
+});

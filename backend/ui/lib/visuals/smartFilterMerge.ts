@@ -1,4 +1,5 @@
 import { fieldKey, writeValue } from "../query/smartQuery";
+import { parsePeriod, periodText } from "../query/relativeDates";
 
 // Folding a page's separate filter controls into one smart filter.
 //
@@ -13,9 +14,12 @@ import { fieldKey, writeValue } from "../query/smartQuery";
 //   that opened switched on becomes a condition applied on open
 //   a bulk value filter or a numeric range leaves only its field behind, since
 //   either can be written as a condition in the box
+//   a date range becomes a pinned field, and the range it opened on becomes a
+//   period applied on open, such as orderDate:last12m. Comparisons with an
+//   earlier period read a period set in the smart filter as they read a
+//   date range, see lib/query/compare
 //
-// Controls with a behaviour of their own, such as a date range other visuals
-// read or a switch that changes what a chart shows, stay where they are.
+// A switch that changes what a chart shows stays where it is.
 
 export const mergeableFilterTypes = new Set([
 	"dropdownFilter",
@@ -25,7 +29,17 @@ export const mergeableFilterTypes = new Set([
 	"numericRangeFilter",
 	"toggleFilter",
 	"presenceFilter",
+	"dateRangeFilter",
 ]);
+
+// A date range's opening preset as a smart filter period, such as 12m as
+// last12m and YTD as ytd. Null for no preset or one that is not a period.
+export function presetPeriod(preset: unknown): string | null {
+	const written = text(preset);
+	if (!written) return null;
+	const period = parsePeriod(written) ?? parsePeriod(`last${written}`);
+	return period ? periodText(period) : null;
+}
 
 interface Rect {
 	x: number;
@@ -179,6 +193,16 @@ export function mergeIntoSmartFilter<V extends MergeVisual>(
 			case "presenceFilter":
 				if (dimensions[0]) pin(dimensions[0]);
 				break;
+			case "dateRangeFilter": {
+				const field = dimensions[0];
+				if (!field) break;
+				pin(field);
+				const period = presetPeriod(
+					control.config.options?.defaultPreset,
+				);
+				if (period) conditions.push(`${fieldKey(field)}:${period}`);
+				break;
+			}
 			default:
 				break;
 		}

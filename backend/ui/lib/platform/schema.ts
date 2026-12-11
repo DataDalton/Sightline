@@ -2466,6 +2466,17 @@ const migrations: string[] = [
 	)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS publish_requests_one_open_idx
 		ON publish_requests (report_id) WHERE status = 'open'`,
+
+	// When the assistant began watching a schema it was not told to watch,
+	// because a source was already registered there. Only tables created
+	// after this are registered on their own, so the tables an administrator
+	// passed over when choosing sources are not all taken in at once.
+	`CREATE TABLE IF NOT EXISTS upkeep_watched_schemas (
+		catalog_name  TEXT NOT NULL,
+		schema_name   TEXT NOT NULL,
+		watched_since TIMESTAMPTZ NOT NULL DEFAULT now(),
+		PRIMARY KEY (catalog_name, schema_name)
+	)`,
 ];
 
 // Creates anything missing. Safe to run on every startup.

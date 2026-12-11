@@ -140,7 +140,8 @@ export interface PlatformSettings {
 	// redefined. See lib/guide/assistant.
 	upkeepGuides: boolean;
 	// Schemas whose new tables and views become sources on their own, each as
-	// catalog.schema.
+	// catalog.schema. Empty watches every schema that already holds a source,
+	// for tables created after watching began.
 	upkeepWatchedSchemas: string[];
 
 	// Alerts somebody sets on a measure. Off stops every check and hides the

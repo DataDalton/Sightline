@@ -606,9 +606,9 @@ export function PropertiesPanel({
 					canMergeIntoSmartFilter(visual) && (
 						<div className={styles.mergeNote}>
 							<span className={styles.hint}>
-								Dropdowns, filter groups, search boxes, toggles
-								and blank filters on this source can live in one
-								smart filter box.
+								Dropdowns, date ranges, filter groups, search
+								boxes, toggles and blank filters on this source
+								can live in one smart filter box.
 							</span>
 							<button
 								type="button"

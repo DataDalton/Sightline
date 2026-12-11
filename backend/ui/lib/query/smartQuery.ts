@@ -406,6 +406,61 @@ function tokenize(text: string): Token[] {
 	return tokens;
 }
 
+// A query with every condition on one field rewritten for that field's new
+// name, or taken out when the field is gone. Conditions written with a short
+// name or the field's reader label are left alone, since a rename of the
+// stored name does not change those.
+export function renameFieldInQuery(
+	text: string,
+	from: string,
+	to: string | null,
+): string {
+	const target = normal(from);
+	const edits: { from: number; to: number; text: string }[] = [];
+	for (const token of tokenize(text)) {
+		if (token.t !== "term" || token.key === null) continue;
+		if (normal(token.key) !== target) continue;
+		if (to === null) {
+			edits.push({ from: token.at, to: token.end, text: "" });
+		} else {
+			const keyStart = token.negate ? token.at + 1 : token.at;
+			edits.push({
+				from: keyStart,
+				to: token.keyEnd,
+				text: fieldKey(to),
+			});
+		}
+	}
+	if (edits.length === 0) return text;
+	let out = text;
+	for (const edit of edits.sort((a, b) => b.from - a.from)) {
+		out = out.slice(0, edit.from) + edit.text + out.slice(edit.to);
+	}
+	return to === null ? out.replace(/\s+/g, " ").trim() : out;
+}
+
+// Short names written "so=Sales Owners, tr=Territories", with the ones for
+// one field pointed at its new name, or dropped when the field is gone.
+export function renameFieldInAliases(
+	text: string,
+	from: string,
+	to: string | null,
+): string {
+	const target = normal(from);
+	let changed = false;
+	const parts = text.split(",").flatMap((part) => {
+		const at = part.indexOf("=");
+		if (at <= 0 || normal(part.slice(at + 1)) !== target) return [part];
+		changed = true;
+		return to === null ? [] : [`${part.slice(0, at).trim()}=${to}`];
+	});
+	if (!changed) return text;
+	return parts
+		.map((part) => part.trim())
+		.filter(Boolean)
+		.join(", ");
+}
+
 type Parsed =
 	| { kind: "term"; token: Extract<Token, { t: "term" }> }
 	| { kind: "all"; items: Parsed[] }

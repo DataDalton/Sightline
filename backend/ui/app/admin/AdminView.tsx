@@ -24,7 +24,7 @@ import { AccessReviewPane } from "./AccessReviewPane";
 import { ActivityPane } from "./ActivityPane";
 import { AddSourceButton } from "./AddSource";
 import { EditSourceDialog } from "./EditSourceDialog";
-import { SyncFreshness } from "./SyncFreshness";
+import { SyncFreshness, type AutomaticSync } from "./SyncFreshness";
 import CategoriesPane from "./CategoriesPane";
 import PersonalPagesPane from "./PersonalPagesPane";
 import RolesPane from "./RolesPane";
@@ -123,6 +123,7 @@ interface PlatformResponse {
 		// the button should offer to start one.
 		abandoned?: boolean;
 	} | null;
+	automaticSync?: AutomaticSync | null;
 	sources: {
 		sourceKey: string;
 		title: string;
@@ -1647,7 +1648,7 @@ function ConfigurationSection({ group }: { group: PaneId }) {
 						/>
 						<Field
 							label="Watched schemas"
-							hint="New tables and views here become sources on their own. One per line, as catalog.schema."
+							hint="New tables and views here become sources on their own. One per line, as catalog.schema. Left empty, every schema that already holds a source is watched, for tables created from then on."
 						>
 							<textarea
 								className={styles.input}
@@ -2929,7 +2930,10 @@ function PlatformSection({
 						</a>
 					</div>
 
-					<SyncFreshness run={data.lastSync ?? null} />
+					<SyncFreshness
+						run={data.lastSync ?? null}
+						automatic={data.automaticSync ?? null}
+					/>
 					<FieldChanges
 						refreshKey={data.lastSync?.finishedOn ?? ""}
 					/>

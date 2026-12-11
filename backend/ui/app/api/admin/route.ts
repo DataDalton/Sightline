@@ -46,7 +46,7 @@ import {
 	isDatabricksApp,
 	lakebase,
 } from "@/lib/runtime";
-import { latestSyncRun } from "@/lib/semantic/syncRun";
+import { automaticSyncState, latestSyncRun } from "@/lib/semantic/syncRun";
 import { freshnessDetails } from "@/lib/freshness/marks";
 import { latenessDetail, latenessOf } from "@/lib/freshness/lateness";
 
@@ -299,6 +299,7 @@ export async function GET(request: NextRequest) {
 				// The last catalogue walk, so a source list nobody has synced
 				// since March does not read as current.
 				lastSync: await latestSyncRun().catch(() => null),
+				automaticSync: await automaticSyncState(),
 				sources: await Promise.all([
 					freshnessDetails(),
 					latenessOf(null, "UTC"),

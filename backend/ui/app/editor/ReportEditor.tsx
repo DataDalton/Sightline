@@ -74,6 +74,7 @@ import { ProtectDialog, type PageLock } from "./ProtectPageDialog";
 import { useUser } from "../context/UserContext";
 import { describe } from "../../lib/platform/pageProtection";
 import { mergeIntoSmartFilter } from "../../lib/visuals/smartFilterMerge";
+import { opensWithDateWindow } from "../../lib/visuals/smartFilterDefaults";
 import type { EditableVisual } from "./types";
 import styles from "./Editor.module.css";
 
@@ -931,7 +932,11 @@ export function ReportEditor({
 			// page has one, since elsewhere they would only show a caveat.
 			const dated =
 				definition.datedDefaults &&
-				visuals.some((v) => v.visualType === "dateRangeFilter")
+				visuals.some(
+					(v) =>
+						v.visualType === "dateRangeFilter" ||
+						v.visualType === "smartFilter",
+				)
 					? definition.datedDefaults
 					: null;
 			const options =
@@ -2811,11 +2816,7 @@ export function ReportEditor({
 						selection.length <= 1)) && (
 					<UnsavedEditsContext.Provider value={dirty}>
 						<PageDateRangeContext.Provider
-							value={visuals.some(
-								(v) =>
-									v.visualType === "dateRangeFilter" &&
-									Boolean(v.config.options?.defaultPreset),
-							)}
+							value={opensWithDateWindow(visuals)}
 						>
 							<PropertiesPanel
 								reportId={reportId}

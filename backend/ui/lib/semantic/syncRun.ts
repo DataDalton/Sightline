@@ -133,3 +133,48 @@ export async function latestSyncRun(): Promise<SyncRun | null> {
 		return null;
 	}
 }
+
+// The daily field sync of each active source, which runs without anybody
+// pressing anything. The newest says when fields were last read from the
+// catalog at all, and the oldest says whether any source has fallen behind.
+export interface AutomaticSync {
+	newestOn: string | null;
+	oldestOn: string | null;
+	sources: number;
+	// Active sources never synced on their own yet.
+	neverSynced: number;
+}
+
+export async function automaticSyncState(): Promise<AutomaticSync | null> {
+	try {
+		const rows = await sql<{
+			newest_on: Date | null;
+			oldest_on: Date | null;
+			sources: string;
+			never_synced: string;
+		}>(
+			`SELECT max(fields_synced_on) AS newest_on,
+			        min(fields_synced_on) AS oldest_on,
+			        count(*) AS sources,
+			        count(*) FILTER (WHERE fields_synced_on IS NULL)
+			          AS never_synced
+			 FROM data_sources
+			 WHERE is_active`,
+		);
+		const row = rows[0];
+		if (!row) return null;
+		return {
+			newestOn: row.newest_on
+				? new Date(row.newest_on).toISOString()
+				: null,
+			oldestOn: row.oldest_on
+				? new Date(row.oldest_on).toISOString()
+				: null,
+			sources: Number(row.sources),
+			neverSynced: Number(row.never_synced),
+		};
+	} catch (error) {
+		console.warn("Could not read the automatic sync state:", error);
+		return null;
+	}
+}

@@ -6,11 +6,11 @@ import styles from "./Admin.module.css";
 
 // How old the source metadata is.
 //
-// The catalogue walk runs on one button and nothing schedules it, so field
-// metadata drifts from the warehouse silently: a column added upstream is
-// invisible until somebody remembers to sync. Every run has been recorded since
-// sync runs existed and nothing read the age of the last one, so a source list
-// last refreshed in March read exactly like one refreshed this morning.
+// Each source's fields are read from the catalog once a day on their own,
+// and the button runs the same walk for every source at once. The line says
+// when fields were last read by either, so a quiet week of button presses
+// does not make a list synced this morning look stale, and warns only when a
+// source has fallen behind its daily sync.
 
 interface Run {
 	runId: string;
@@ -25,9 +25,22 @@ interface Run {
 	abandoned?: boolean;
 }
 
-// Past this, the list on screen is old enough that somebody should be told
-// rather than left to work it out from a timestamp.
-const staleAfterDays = 7;
+// Past this, a source has missed its daily sync often enough that somebody
+// should be told rather than left to work it out from a timestamp.
+const behindAfterDays = 2;
+
+export interface AutomaticSync {
+	newestOn: string | null;
+	oldestOn: string | null;
+	sources: number;
+	neverSynced: number;
+}
+
+function newest(a: string | null, b: string | null): string | null {
+	if (!a) return b;
+	if (!b) return a;
+	return new Date(a) > new Date(b) ? a : b;
+}
 
 // Keeps the relative half moving. Nothing on the pane refreshes once a sync
 // has finished, so a note reading just now went on reading it for as long as
@@ -40,10 +53,18 @@ function useTick(every: number) {
 	}, [every]);
 }
 
-export function SyncFreshness({ run }: { run: Run | null }) {
+export function SyncFreshness({
+	run,
+	automatic,
+}: {
+	run: Run | null;
+	automatic: AutomaticSync | null;
+}) {
 	useTick(30000);
 
-	if (!run) {
+	const latest = newest(automatic?.newestOn ?? null, run?.finishedOn ?? null);
+
+	if (!run && !latest) {
 		return (
 			<div className={`${styles.notice} ${styles.noticeWarn}`}>
 				<div>
@@ -52,15 +73,16 @@ export function SyncFreshness({ run }: { run: Run | null }) {
 					</div>
 					<p className={styles.noticeBody}>
 						Everything below came from whatever was registered by
-						hand. Run a sync to pick up columns, comments and types
-						from Unity Catalog.
+						hand. Each source syncs on its own once a day, or run a
+						sync now to pick up columns, comments and types from
+						Unity Catalog.
 					</p>
 				</div>
 			</div>
 		);
 	}
 
-	if (run.error) {
+	if (run?.error) {
 		return (
 			<div className={`${styles.notice} ${styles.noticeError}`}>
 				<div>
@@ -83,7 +105,7 @@ export function SyncFreshness({ run }: { run: Run | null }) {
 	// row as a running one meant a sync whose replica died two days ago was
 	// still announced as in progress on every visit, with the count frozen
 	// wherever it stopped, and nothing on the page suggested running another.
-	if (!run.finishedOn && run.abandoned) {
+	if (run && !run.finishedOn && run.abandoned) {
 		return (
 			<div className={`${styles.notice} ${styles.noticeWarn}`}>
 				<div>
@@ -102,7 +124,7 @@ export function SyncFreshness({ run }: { run: Run | null }) {
 		);
 	}
 
-	if (!run.finishedOn) {
+	if (run && !run.finishedOn) {
 		return (
 			<div className={styles.notice}>
 				<div>
@@ -116,17 +138,26 @@ export function SyncFreshness({ run }: { run: Run | null }) {
 		);
 	}
 
-	// A finished run is always reported, not only once it is old enough to
+	// A finished sync is always reported, not only once it is old enough to
 	// complain about. Saying nothing after a successful sync left the one
 	// question somebody presses the button to answer, whether it worked,
 	// answerable only by the message that disappeared when they navigated
 	// away.
-	const stale = daysSince(run.finishedOn) > staleAfterDays;
-	if (!stale) {
+	const manual =
+		run?.finishedOn &&
+		` The last sync from here ran ${describe(run.finishedOn)}, by ${run.startedBy}.`;
+	const behind =
+		automatic !== null &&
+		automatic.sources > 0 &&
+		(automatic.neverSynced > 0 ||
+			(automatic.oldestOn !== null &&
+				daysSince(automatic.oldestOn) > behindAfterDays));
+
+	if (!behind) {
 		return (
 			<p className={styles.paneNote}>
-				Last synced {describe(run.finishedOn)} by {run.startedBy},{" "}
-				{run.total} {run.total === 1 ? "source" : "sources"}.
+				Fields last synced {describe(latest ?? "")}. Each source syncs
+				on its own once a day.{manual || ""}
 			</p>
 		);
 	}
@@ -135,12 +166,14 @@ export function SyncFreshness({ run }: { run: Run | null }) {
 		<div className={`${styles.notice} ${styles.noticeWarn}`}>
 			<div>
 				<div className={styles.noticeTitle}>
-					Last synced {describe(run.finishedOn)}
+					{automatic.neverSynced > 0
+						? `${automatic.neverSynced} of ${automatic.sources} sources have not synced yet`
+						: `A source has not synced since ${describe(automatic.oldestOn ?? "")}`}
 				</div>
 				<p className={styles.noticeBody}>
-					Nothing schedules this, so a column added upstream since
-					then is not in the list below. {run.startedBy} ran the last
-					one.
+					Each source should sync on its own once a day, so a column
+					added upstream may be missing from the list below. Running a
+					sync now reads every source again.{manual || ""}
 				</p>
 			</div>
 		</div>
