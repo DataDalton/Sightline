@@ -33,10 +33,12 @@ interface PickerProps {
 	close: () => void;
 }
 
+// A measure is an amount, so it is cut with a comparison. A dimension is
+// something readers pick from, a year or a tier as much as a name, so it
+// lists its values even when the column holds numbers. Typed comparisons
+// such as periodYear>=2024 still work on a number dimension.
 export function SmartFilterPicker(props: PickerProps) {
-	if (props.field.measure || props.field.kind === "number") {
-		return <NumberPicker {...props} />;
-	}
+	if (props.field.measure) return <NumberPicker {...props} />;
 	if (props.field.kind === "date") return <DatePickerPanel {...props} />;
 	return <ValuePicker {...props} />;
 }
