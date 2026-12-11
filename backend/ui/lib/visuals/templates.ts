@@ -605,11 +605,11 @@ export const pageTemplates: PageTemplate[] = [
 		],
 		visuals: [
 			{
-				type: "thresholdControl",
-				dimensions: ["{by}"],
-				measures: ["{measure}"],
-				options: { direction: "above" },
-				layout: { x: 0, y: 0, w: 3, h: 1 },
+				type: "smartFilter",
+				options: {
+					placeholder: "Type a cutoff, such as {measure}>1000",
+				},
+				layout: { x: 0, y: 0, w: 12, h: 1 },
 			},
 			{
 				type: "kpiRow",

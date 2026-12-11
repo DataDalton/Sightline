@@ -14,10 +14,13 @@ import { parsePeriod, periodText } from "../query/relativeDates";
 //   that opened switched on becomes a condition applied on open
 //   a bulk value filter or a numeric range leaves only its field behind, since
 //   either can be written as a condition in the box
-//   a date range becomes a pinned field, and the range it opened on becomes a
+//   a date range becomes the first pinned field, and the range it opened on becomes a
 //   period applied on open, such as orderDate:last12m. Comparisons with an
 //   earlier period read a period set in the smart filter as they read a
 //   date range, see lib/query/compare
+//   a threshold's starting cutoff becomes a condition applied on open, such
+//   as orderValue>=10000. A measure cannot be pinned, so the cutoff is
+//   changed by editing that condition or typing another
 //
 // A switch that changes what a chart shows stays where it is.
 
@@ -30,6 +33,7 @@ export const mergeableFilterTypes = new Set([
 	"toggleFilter",
 	"presenceFilter",
 	"dateRangeFilter",
+	"thresholdControl",
 ]);
 
 // A date range's opening preset as a smart filter period, such as 12m as
@@ -193,10 +197,28 @@ export function mergeIntoSmartFilter<V extends MergeVisual>(
 			case "presenceFilter":
 				if (dimensions[0]) pin(dimensions[0]);
 				break;
+			case "thresholdControl": {
+				const measure =
+					names(control.config.measures)[0] ?? dimensions[0];
+				const cutoff = control.config.options?.defaultValue;
+				if (!measure || typeof cutoff !== "number") break;
+				const below = control.config.options?.direction === "below";
+				conditions.push(
+					`${fieldKey(measure)}${below ? "<=" : ">="}${cutoff}`,
+				);
+				break;
+			}
 			case "dateRangeFilter": {
 				const field = dimensions[0];
 				if (!field) break;
-				pin(field);
+				// The date a page was read by takes the first pin, ahead of the
+				// fields already pinned, so it stays a button on the box as it
+				// was a control on the strip. The last pin gives way when all
+				// three are taken, and stays in the box's field menu.
+				const at = pinned.indexOf(field);
+				if (at >= 0) pinned.splice(at, 1);
+				pinned.unshift(field);
+				pinned.length = Math.min(pinned.length, pinKeys.length);
 				const period = presetPeriod(
 					control.config.options?.defaultPreset,
 				);

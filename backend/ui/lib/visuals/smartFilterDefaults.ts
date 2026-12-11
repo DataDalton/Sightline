@@ -6,10 +6,10 @@ import { parsePeriod } from "../query/relativeDates";
 // background upkeep never add a separate control for a field, and a new field
 // needs no filter change at all.
 
-// Controls that filter on a field's values, each of which the smart filter
-// already covers, so automation leaves them to people. Switches and the
-// threshold control change what a chart shows rather than filtering a field,
-// so they stay available.
+// Controls that filter on a field's values or a measure's cutoff, each of
+// which the smart filter already covers, so automation leaves them to
+// people. Switches change what a chart shows rather than filtering, so they
+// stay available.
 export function isSeparateFilterControl(type: string): boolean {
 	return mergeableFilterTypes.has(type);
 }

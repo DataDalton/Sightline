@@ -487,17 +487,37 @@ function NumberPicker({ field, node, onChange, close }: PickerProps) {
 
 // --- Dates: periods and a calendar ------------------------------------------------
 
-const periods: { value: string; label: string }[] = [
-	{ value: "last7d", label: "7 days" },
-	{ value: "last30d", label: "30 days" },
-	{ value: "last90d", label: "90 days" },
-	{ value: "last12m", label: "12 months" },
-	{ value: "mtd", label: "MTD" },
-	{ value: "qtd", label: "QTD" },
-	{ value: "ytd", label: "YTD" },
-	{ value: "lastmonth", label: "Last month" },
-	{ value: "lastquarter", label: "Last quarter" },
-	{ value: "lastyear", label: "Last year" },
+// Grouped the way people reach for them: a window that rolls with the day,
+// the current period so far, and the whole period before it.
+const periodGroups: {
+	label: string;
+	periods: { value: string; label: string }[];
+}[] = [
+	{
+		label: "Rolling",
+		periods: [
+			{ value: "last7d", label: "7 days" },
+			{ value: "last30d", label: "30 days" },
+			{ value: "last90d", label: "90 days" },
+			{ value: "last12m", label: "12 months" },
+		],
+	},
+	{
+		label: "To date",
+		periods: [
+			{ value: "mtd", label: "Month" },
+			{ value: "qtd", label: "Quarter" },
+			{ value: "ytd", label: "Year" },
+		],
+	},
+	{
+		label: "Previous",
+		periods: [
+			{ value: "lastmonth", label: "Month" },
+			{ value: "lastquarter", label: "Quarter" },
+			{ value: "lastyear", label: "Year" },
+		],
+	},
 ];
 
 function DatePickerPanel({ field, node, onChange, close }: PickerProps) {
@@ -531,50 +551,62 @@ function DatePickerPanel({ field, node, onChange, close }: PickerProps) {
 
 	return (
 		<div className={styles.pickerStack}>
-			<div
-				className={filterStyles.segmented}
-				role="group"
-				aria-label="Period"
-			>
-				{periods.map((period) => (
-					<button
-						key={period.value}
-						type="button"
-						className={`${filterStyles.segment} ${filterStyles.presetSegment} ${
-							within === period.value
-								? filterStyles.segmentOn
-								: ""
-						}`}
-						aria-pressed={within === period.value}
-						onClick={() => {
-							onChange({
-								field: field.name,
-								op: "within",
-								value: period.value,
-							});
-							close();
-						}}
-					>
-						{period.label}
-					</button>
-				))}
-			</div>
-			<div className={filterStyles.dateRow}>
-				<DatePicker
-					value={from}
-					onChange={setFrom}
-					max={to || undefined}
-					ariaLabel="From"
-					placeholder="From"
-				/>
-				<span className={filterStyles.rangeDash}>to</span>
-				<DatePicker
-					value={to}
-					onChange={setTo}
-					min={from || undefined}
-					ariaLabel="To"
-					placeholder="To"
-				/>
+			{periodGroups.map((group) => (
+				<div
+					key={group.label}
+					className={styles.periodGroup}
+					role="group"
+					aria-label={group.label}
+				>
+					<span className={styles.periodLabel}>{group.label}</span>
+					<div className={styles.periodChips}>
+						{group.periods.map((period) => (
+							<button
+								key={period.value}
+								type="button"
+								className={`${styles.periodChip} ${
+									within === period.value
+										? styles.periodChipOn
+										: ""
+								}`}
+								aria-pressed={within === period.value}
+								onClick={() => {
+									onChange({
+										field: field.name,
+										op: "within",
+										value: period.value,
+									});
+									close();
+								}}
+							>
+								{period.label}
+							</button>
+						))}
+					</div>
+				</div>
+			))}
+			<div className={styles.periodDivider} />
+			<div className={styles.periodGroup}>
+				<span className={styles.periodLabel}>Between</span>
+				<div className={styles.dateRange}>
+					<DatePicker
+						value={from}
+						onChange={setFrom}
+						max={to || undefined}
+						ariaLabel="From"
+						placeholder="From"
+					/>
+					<span className={styles.dateArrow} aria-hidden="true">
+						→
+					</span>
+					<DatePicker
+						value={to}
+						onChange={setTo}
+						min={from || undefined}
+						ariaLabel="To"
+						placeholder="To"
+					/>
+				</div>
 			</div>
 			<div className={styles.pickerRow}>
 				<button
@@ -585,7 +617,7 @@ function DatePickerPanel({ field, node, onChange, close }: PickerProps) {
 						close();
 					}}
 				>
-					Newest
+					Newest only
 				</button>
 				<span className={styles.pickerSpacer} />
 				{node && (
@@ -604,8 +636,9 @@ function DatePickerPanel({ field, node, onChange, close }: PickerProps) {
 					type="button"
 					className={styles.pickerApply}
 					onClick={applyRange}
+					disabled={!from && !to}
 				>
-					Apply
+					Apply range
 				</button>
 			</div>
 		</div>

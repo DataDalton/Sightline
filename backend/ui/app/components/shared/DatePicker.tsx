@@ -352,6 +352,9 @@ export function DatePicker({
 					<div
 						ref={panelRef}
 						className={styles.panel}
+						// Drawn on the page body, so a popover the picker sits
+						// in reads a click here as its own rather than outside.
+						data-floating-layer=""
 						data-placement={
 							box.bottom === undefined ? "below" : "above"
 						}

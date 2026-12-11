@@ -7,13 +7,13 @@ import {
 	smartFilterFor,
 } from "./smartFilterDefaults";
 
-test("controls filtering on one field are left to people, switches are not", () => {
+test("controls filtering on a field or a cutoff are left to people, switches are not", () => {
 	assert.equal(isSeparateFilterControl("dropdownFilter"), true);
 	assert.equal(isSeparateFilterControl("dateRangeFilter"), true);
 	assert.equal(isSeparateFilterControl("smartFilter"), false);
 	assert.equal(isSeparateFilterControl("barChart"), false);
 	assert.equal(isSeparateFilterControl("dimensionSwitch"), false);
-	assert.equal(isSeparateFilterControl("thresholdControl"), false);
+	assert.equal(isSeparateFilterControl("thresholdControl"), true);
 });
 
 test("the plainest count is shown beside values, never an average of one", () => {

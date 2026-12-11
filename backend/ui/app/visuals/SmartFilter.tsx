@@ -159,7 +159,13 @@ function Anchored({
 	useEffect(() => {
 		const away = (e: MouseEvent) => {
 			const target = e.target as globalThis.Node;
+			// A calendar opened from the picker is drawn on the page body,
+			// outside this panel, and a click in it belongs to the picker.
+			const inLayer =
+				target instanceof Element &&
+				target.closest("[data-floating-layer]") !== null;
 			if (
+				!inLayer &&
 				!panelRef.current?.contains(target) &&
 				!anchor?.contains(target)
 			) {
@@ -230,6 +236,12 @@ function valuesLike(
 }
 
 // --- The control --------------------------------------------------------------------------
+
+// A date picker lays its periods out in labelled rows, which need more room
+// than a list of values.
+function pickerWidth(field: SmartField): number {
+	return field.kind === "date" ? 360 : 300;
+}
 
 export function SmartFilter({
 	visualId,
@@ -978,7 +990,7 @@ export function SmartFilter({
 				label={label}
 				value={parts.value}
 				onClear={() => setQuery(removeAt(query, index))}
-				width={simple ? 300 : 340}
+				width={simple && field ? pickerWidth(field) : 340}
 			>
 				{(close) => (
 					<>
@@ -1120,7 +1132,7 @@ export function SmartFilter({
 							onClear={() =>
 								setQuery(setCondition(query, field.name, null))
 							}
-							width={300}
+							width={pickerWidth(field)}
 						>
 							{(close) => (
 								<SmartFilterPicker
@@ -1382,7 +1394,7 @@ export function SmartFilter({
 			{picking && (
 				<Anchored
 					anchor={inputRef.current?.parentElement ?? null}
-					width={300}
+					width={pickerWidth(picking.field)}
 					onClose={() => setPicking(null)}
 					label={picking.field.label}
 				>

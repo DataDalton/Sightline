@@ -100,8 +100,8 @@ test("a date range becomes a pinned field and its preset a period", () => {
 	const merged = mergeIntoSmartFilter(visuals, "dates", () => "new");
 	assert.ok(merged);
 	assert.deepEqual(merged.removed, ["dates", "ytd"]);
-	assert.equal(merged.smart.config.options?.pin1, "Order Date");
-	assert.equal(merged.smart.config.options?.pin2, "Ship Date");
+	assert.equal(merged.smart.config.options?.pin1, "Ship Date");
+	assert.equal(merged.smart.config.options?.pin2, "Order Date");
 	assert.equal(
 		merged.smart.config.options?.defaultQuery,
 		"orderDate:last12m shipDate:ytd",
@@ -122,4 +122,48 @@ test("a toggle that opened on carries its condition, and a blank filter its fiel
 	assert.equal(merged.smart.config.options?.pin1, "Is Open");
 	assert.equal(merged.smart.config.options?.pin2, "Owner");
 	assert.equal(merged.smart.config.options?.defaultQuery, "isOpen=Y");
+});
+
+test("a date range takes the first pin when all three are taken", () => {
+	const visuals = [
+		control("smart", "smartFilter", [], 0, {
+			pin1: "Division",
+			pin2: "Region",
+			pin3: "Channel",
+		}),
+		control("dates", "dateRangeFilter", ["Order Date"], 3),
+	];
+	const merged = mergeIntoSmartFilter(visuals, "dates", () => "x");
+	assert.ok(merged);
+	const options = merged.smart.config.options ?? {};
+	assert.deepEqual(
+		[options.pin1, options.pin2, options.pin3],
+		["Order Date", "Division", "Region"],
+	);
+});
+
+test("a threshold's starting cutoff becomes a condition on its measure", () => {
+	const visuals = [
+		{
+			...control("cut", "thresholdControl", ["Order Number"], 0, {
+				defaultValue: 10000,
+			}),
+			config: {
+				dimensions: ["Order Number"],
+				measures: ["Order Value"],
+				options: { defaultValue: 10000 },
+			},
+		},
+		control("under", "thresholdControl", [], 3, {
+			direction: "below",
+		}),
+	];
+	const merged = mergeIntoSmartFilter(visuals, "cut", () => "new");
+	assert.ok(merged);
+	assert.deepEqual(merged.removed, ["cut", "under"]);
+	assert.equal(
+		merged.smart.config.options?.defaultQuery,
+		"orderValue>=10000",
+	);
+	assert.equal(merged.smart.config.options?.pin1, undefined);
 });
