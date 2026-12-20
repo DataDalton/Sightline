@@ -551,6 +551,17 @@ export function checkReportPlan(
 	};
 }
 
+// The category the model filed a new report under, when it named one that
+// exists. Anything else is null, and the caller chooses.
+export function proposedCategory(
+	plan: unknown,
+	categoryIds: string[],
+): string | null {
+	const held = (plan ?? {}) as Record<string, unknown>;
+	const named = text(held.category, 60).toLowerCase();
+	return categoryIds.includes(named) ? named : null;
+}
+
 // Lays a page's visuals out in reading order, each at its type's default size,
 // filling rows of the grid from the left.
 export function layoutPage(

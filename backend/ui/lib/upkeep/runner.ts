@@ -39,6 +39,7 @@ import {
 	nameList,
 	newFieldsEdits,
 	parseJson,
+	proposedCategory,
 	tileGroupsOf,
 	withoutFigures,
 	type NewFieldShape,
@@ -1121,8 +1122,23 @@ async function definitions(rows: ActionRow[]): Promise<GroupOutcome> {
 	};
 }
 
-// The category a new source's report belongs in: where the reports on other
-// sources from the same schema already sit, or else the first category.
+interface CategoryChoice {
+	category_id: string;
+	name: string;
+	description: string | null;
+}
+
+// The categories a new report can be filed under, in the order readers see.
+async function openCategories(): Promise<CategoryChoice[]> {
+	return sql<CategoryChoice>(
+		`SELECT category_id, name, description FROM categories
+		 WHERE is_active ORDER BY sort_order, name`,
+	);
+}
+
+// The category for a new source's report when the model names none that
+// exists. It is the one most reports on the same schema sit in, or else the
+// first category.
 async function categoryFor(sourceKey: string): Promise<string | null> {
 	const source = getSource(sourceKey);
 	const rows = await sql<{ category_id: string }>(
@@ -1166,6 +1182,7 @@ async function newSource(
 		};
 	}
 	const shape = sourceShape(source);
+	const categories = await openCategories();
 	let reply: unknown;
 	try {
 		const looks = await Promise.all(
@@ -1180,7 +1197,8 @@ async function newSource(
 					"A new dataset is available. Design the report people will open to understand it.",
 					"Lead with the few figures that matter, then how they move over time, then what drives them, then the detail. Two to four pages, each with a clear purpose.",
 					"The summaries were read only for you to decide; never repeat a figure from them in any title or description.",
-					'Answer with only JSON: {"title": "...", "description": "one sentence saying what the report is for", "pages": [{"title": "...", "visuals": [{"visualType": "...", "title": "...", "dimensions": [...], "measures": [...]}]}]}.',
+					'Answer with only JSON: {"title": "...", "description": "one sentence saying what the report is for", "category": "...", "pages": [{"title": "...", "visuals": [{"visualType": "...", "title": "...", "dimensions": [...], "measures": [...]}]}]}.',
+					"The category is the id of the one in categories whose subject the dataset is about, judged by its name and description.",
 					"Field names must be copied exactly. Visual types you may use: kpiRow, lineChart, areaChart, barChart, horizontalBarChart, stackedBarChart, comboChart, pieChart, donutChart, treemapChart, scatterChart, heatmapChart, table, matrixTable.",
 					"Leave filters out. Each page gets one smart filter that lets readers filter on every field.",
 				].join(" "),
@@ -1189,6 +1207,11 @@ async function newSource(
 						title: source.title,
 						description: source.description,
 					},
+					categories: categories.map((category) => ({
+						id: category.category_id,
+						name: category.name,
+						description: category.description,
+					})),
 					fields: describeFields(source),
 					defaultTimeField: source.defaultTimeField,
 					summaries: looks.filter(Boolean),
@@ -1212,7 +1235,11 @@ async function newSource(
 			`The proposed report for ${source.title} had no visual that fits the dataset`,
 		);
 	}
-	const categoryId = await categoryFor(action.sourceKey);
+	const categoryId =
+		proposedCategory(
+			reply,
+			categories.map((category) => category.category_id),
+		) ?? (await categoryFor(action.sourceKey));
 	const [first, ...rest] = report.pages;
 	// Every page opens with one smart filter across the dataset. It draws in
 	// the strip above the grid, so its box does not move the charts.

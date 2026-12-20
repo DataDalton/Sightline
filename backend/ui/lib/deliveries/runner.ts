@@ -144,9 +144,11 @@ export async function pageFigures(
 			visuals.map((v) => ({
 				visualId: v.visual_id,
 				visualType: v.visual_type,
+				sourceKey: v.source_key ?? sourceKey,
 				config: v.config,
 			})),
 			new Date(),
+			(v) => (v.sourceKey ? getSource(v.sourceKey) : undefined),
 		),
 	).flat();
 

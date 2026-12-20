@@ -112,8 +112,8 @@ export function openingFilters(
 	visuals: WidgetVisual[],
 	today: Date,
 	// The source each visual reads. A smart filter's query on open needs it
-	// to know what its words name, and opens on nothing without it.
-	sourceOf?: (visual: WidgetVisual) => SourceFields,
+	// to know what its words name, and opens on nothing where none is found.
+	sourceOf: (visual: WidgetVisual) => SourceFields,
 ): Record<string, FilterClause[]> {
 	const opening: Record<string, FilterClause[]> = {};
 
@@ -126,7 +126,7 @@ export function openingFilters(
 				visual.config,
 				"defaultQuery",
 			);
-			if (!text?.trim() || !sourceOf) continue;
+			if (!text?.trim()) continue;
 			const fields = smartFieldsOf(
 				sourceOf(visual),
 				optionValue<string>(

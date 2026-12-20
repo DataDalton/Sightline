@@ -398,7 +398,7 @@ export interface OpeningBreakdown {
 
 const noBreakdown: OpeningBreakdown = { selected: null, grain: null };
 
-interface SourceFields {
+export interface SourceFields {
 	dimensions: { name: string }[];
 	measures: { name: string }[];
 }

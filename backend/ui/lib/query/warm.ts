@@ -7,9 +7,7 @@ import { executeQuery } from "./execute";
 import { parseQuerySpec } from "./spec";
 import { pagedSpec, sliceWindow, type RowWindow } from "./paging";
 import { canonicalRequest } from "./requestKey";
-import { initialQueryForVisual } from "./visualSpec";
-import { requiredFields, waitingFor } from "../visuals/filterGate";
-import { openingBreakdown, openingFilters } from "../visuals/pageDefaults";
+import { openingQueries, type WarmableReport } from "./openingQueries";
 import { perProcess } from "../perProcess";
 
 // Filling a cache partition before somebody waits on it.
@@ -49,107 +47,19 @@ const maxConcurrent = 4;
 // way round: looking is nearly free and querying is not.
 const maxQueries = 60;
 
-interface WarmableVisual {
-	visualId?: string;
-	visualType: string;
-	sourceKey: string | null;
-	config: {
-		dimensions?: string[];
-		measures?: string[];
-		filters?: unknown[];
-		options?: Record<string, unknown>;
-	};
-}
+export type { WarmableReport } from "./openingQueries";
 
-interface WarmablePage {
-	pageId: string;
-	sourceKey: string | null;
-	config?: { requireFilter?: unknown } | null;
-	visuals: WarmableVisual[];
-}
-
-export interface WarmableReport {
-	reportId: string;
-	sourceKey: string | null;
-	pages: WarmablePage[];
-}
-
-// The queries a report makes when each of its pages is opened and nothing has
-// been touched. Page state is empty on arrival, so a visual's filters are its
-// own and nothing else.
-function queriesFor(
-	report: WarmableReport,
-	today: Date,
-	// How many pages of the report to walk. Every page for one the reader is
-	// opening; the landing page only for one they have not asked for, where
-	// warming the whole thing would spend the budget on pages nobody wants.
-	pageLimit = Number.MAX_SAFE_INTEGER,
-): unknown[] {
-	const specs: unknown[] = [];
-
-	for (const page of report.pages.slice(0, pageLimit)) {
-		// The same opening state the reader's page will carry, from the same
-		// function, so the key this warms is the key they ask for.
-		const opening = openingFilters(
-			page.visuals.map((v, i) => ({
-				visualId: v.visualId ?? `w${i}`,
-				visualType: v.visualType,
-				config: v.config,
-			})),
-			today,
-		);
-		const pageFilters = Object.values(opening).flat();
-
-		// What the page's breakdown and period switchers are set to as it
-		// opens. A visual reading "<selected>" groups by this from the first
-		// render, so warming without it keys the entry on a query the page
-		// never makes.
-		const breakdown = openingBreakdown(
-			page.visuals.map((v, i) => ({
-				visualId: v.visualId ?? `w${i}`,
-				visualType: v.visualType,
-				config: v.config,
-			})),
-		);
-
-		for (const visual of page.visuals) {
-			const sourceKey =
-				visual.sourceKey ?? page.sourceKey ?? report.sourceKey;
-			if (!sourceKey) continue;
-
-			// A visual waiting for a filter asks nothing as the page opens, so
-			// warming it would spend the warehouse on what that exists to save.
-			const required = requiredFields(
-				visual.visualType,
-				visual.config?.options,
-				page.config ?? undefined,
-			);
-			if (waitingFor(required, pageFilters).length > 0) continue;
-
-			const source = getSource(sourceKey);
-			if (!source) continue;
-
-			// Only a source whose answers can be shared. For an unshareable one
-			// the entry would serve the reader who triggered this and nobody
-			// else, and they are about to ask for it themselves anyway.
-			if (!isShareable(source)) continue;
-
-			// Nor a live one. Its answer expires in seconds, so a query made
-			// ahead of the reader is spent before they arrive.
-			if (source.isLive) continue;
-
-			const shape = initialQueryForVisual(
-				visual,
-				sourceKey,
-				source,
-				pageFilters,
-				breakdown,
-			);
-			if (shape) specs.push(shape);
-		}
-	}
-
-	return specs;
+// The source to warm a visual from, or null where warming it is wasted.
+function warmableSource(sourceKey: string) {
+	const source = getSource(sourceKey);
+	if (!source) return null;
+	// Only a source whose answers can be shared. For an unshareable one the
+	// entry would serve the reader who triggered this and nobody else, and
+	// they are about to ask for it themselves anyway.
+	if (!isShareable(source)) return null;
+	// Nor a live one. Its answer expires in seconds, so a query made ahead of
+	// the reader is spent before they arrive.
+	return source.isLive ? null : source;
 }
 
 async function runBatch(identity: Identity, specs: unknown[]): Promise<void> {
@@ -263,7 +173,12 @@ export function warmReport(identity: Identity, report: WarmableReport): void {
 
 			// Stamped once for the whole walk, so two visuals on one page cannot
 			// resolve "the last ninety days" to different days.
-			const specs = queriesFor(report, new Date());
+			const specs = openingQueries(
+				report,
+				new Date(),
+				getSource,
+				warmableSource,
+			);
 			if (specs.length === 0) return;
 
 			const cold = await onlyCold(specs, policy);
@@ -387,7 +302,13 @@ export function warmForReader(
 					);
 					if (!report) continue;
 					specs.push(
-						...queriesFor(report as WarmableReport, today, 1),
+						...openingQueries(
+							report as WarmableReport,
+							today,
+							getSource,
+							warmableSource,
+							1,
+						),
 					);
 				} catch {
 					// One unreadable report is not a reason to warm none of
@@ -436,7 +357,12 @@ export async function seedPageQueries(
 			report.pages.find((p) => p.pageId === pageId) ?? report.pages[0];
 		if (!page) return {};
 
-		const specs = queriesFor({ ...report, pages: [page] }, new Date());
+		const specs = openingQueries(
+			{ ...report, pages: [page] },
+			new Date(),
+			getSource,
+			warmableSource,
+		);
 		if (specs.length === 0) return {};
 
 		// Keyed twice on purpose. buildCacheKey answers what the server holds

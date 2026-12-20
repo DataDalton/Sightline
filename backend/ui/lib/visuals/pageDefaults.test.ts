@@ -9,6 +9,7 @@ import { openingFilters, resolvePreset } from "./pageDefaults";
 // default was set.
 
 const day = new Date(2026, 7, 25);
+const noSource = () => undefined;
 
 test("a preset resolves to the same range whoever asks", () => {
 	assert.deepEqual(resolvePreset("30d", day), ["2026-07-26", "2026-08-25"]);
@@ -37,6 +38,7 @@ test("a page with no defaults opens on everything", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening, {});
 });
@@ -54,6 +56,7 @@ test("a date default becomes the range the page opens on", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening.a, [
 		{ field: "orderDate", op: "gte", value: "2026-07-26" },
@@ -77,6 +80,7 @@ test("a single-choice dropdown takes one value however many were typed", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening.b, [
 		{ field: "region", op: "eq", values: ["North"] },
@@ -96,6 +100,7 @@ test("a threshold default cuts the way its direction says", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(below.c, [{ field: "revenue", op: "lte", value: "1000" }]);
 
@@ -113,6 +118,7 @@ test("a threshold default cuts the way its direction says", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.equal(above.c?.[0]?.op, "gte");
 });
@@ -130,6 +136,7 @@ test("a cutoff of zero is a cutoff, not an absence", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.equal(opening.c?.[0]?.value, "0");
 });
@@ -144,6 +151,7 @@ test("a flag left off contributes nothing", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening, {});
 });
@@ -161,6 +169,7 @@ test("a flag set on opens the page already filtered", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening.f, [{ field: "isOpen", op: "eq", values: ["Y"] }]);
 });
@@ -178,6 +187,7 @@ test("a flag with no configured value takes the catalogue's", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening.f?.[0]?.values, ["true"]);
 });
@@ -195,6 +205,7 @@ test("a dropdown set to open on the newest value opens on it, ahead of fixed val
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.deepEqual(opening.y, [{ field: "Period Year", op: "is_latest" }]);
 });
@@ -220,6 +231,7 @@ test("a dropdown set to drop its values opens with them dropped", () => {
 			},
 		],
 		day,
+		noSource,
 	);
 	assert.equal((opening.kept[0] as { op: string }).op, "eq");
 	assert.equal((opening.dropped[0] as { op: string }).op, "neq");

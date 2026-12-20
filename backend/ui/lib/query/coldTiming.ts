@@ -45,9 +45,12 @@ export async function timeVisualsCold(
 	const asInputs = input.visuals.map((visual) => ({
 		visualId: visual.visualId,
 		visualType: visual.visualType,
+		sourceKey: visual.sourceKey ?? input.pageSourceKey,
 		config: visual.config as never,
 	}));
-	const opening = openingFilters(asInputs, input.today);
+	const opening = openingFilters(asInputs, input.today, (visual) =>
+		visual.sourceKey ? getSource(visual.sourceKey) : undefined,
+	);
 	const pageFilters = Object.values(opening).flat();
 	const breakdown = openingBreakdown(asInputs);
 

@@ -100,6 +100,8 @@
 		"lib/data/batch.test.ts",
 		"lib/query/spec.ts",
 		"lib/query/limits.test.ts",
+		"lib/query/openingQueries.ts",
+		"lib/query/openingQueries.test.ts",
 		"lib/query/visualSpec.ts",
 		"lib/query/visualSpec.test.ts",
 		"lib/query/csv.ts",

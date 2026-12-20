@@ -9,6 +9,7 @@ import {
 	newFieldsEdits,
 	parseJson,
 	placeBelow,
+	proposedCategory,
 	withoutFigures,
 	type ReportShape,
 } from "./decide";
@@ -257,6 +258,16 @@ test("a report plan keeps its valid visuals and says what it dropped", () => {
 	assert.equal(report?.pages[0].visuals.length, 2);
 	assert.equal(skipped.length, 2);
 	assert.equal(checkReportPlan({ pages: [] }, source, "Orders").report, null);
+});
+
+test("a report is filed only under a category that exists", () => {
+	const ids = ["sales", "service"];
+	assert.equal(proposedCategory({ category: "service" }, ids), "service");
+	assert.equal(proposedCategory({ category: " Service " }, ids), "service");
+	assert.equal(proposedCategory({ category: "inventory" }, ids), null);
+	assert.equal(proposedCategory({ category: 3 }, ids), null);
+	assert.equal(proposedCategory({}, ids), null);
+	assert.equal(proposedCategory(null, ids), null);
 });
 
 test("a page is laid out in rows across the grid", () => {
